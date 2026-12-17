@@ -1,0 +1,666 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#121212">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Conferencias">
+<title>Conferencias</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+:root{
+  --bg:#121212; --bg2:#1c1c1c; --bg3:#262626; --line:#2e2e2e;
+  --tx:#f2f2f2; --tx2:#a7a7a7; --tx3:#6f6f6f;
+  --ac:#f5a524; --ac2:#ffc15e;
+  --safe-b: env(safe-area-inset-bottom, 0px);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;padding:0}
+input{font:inherit}
+svg{display:block}
+.hidden{display:none!important}
+
+/* ---------- top bar ---------- */
+header{position:sticky;top:0;z-index:5;background:linear-gradient(var(--bg) 70%,transparent);padding:calc(14px + env(safe-area-inset-top,0px)) 18px 10px;display:flex;align-items:center;gap:10px}
+header h1{font-size:22px;margin:0;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.iconbtn{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;color:var(--tx2)}
+.iconbtn:hover{background:var(--bg3);color:var(--tx)}
+.search{margin:0 18px 8px;position:relative}
+.search input{width:100%;background:var(--bg3);border:1px solid transparent;border-radius:24px;padding:11px 16px 11px 42px;color:var(--tx);outline:none}
+.search input:focus{border-color:var(--tx3)}
+.search svg{position:absolute;left:14px;top:50%;transform:translateY(-50%);color:var(--tx3)}
+
+main{padding:0 18px calc(120px + var(--safe-b));max-width:1100px;margin:0 auto}
+h2{font-size:19px;margin:22px 0 12px}
+
+/* ---------- cards ---------- */
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:16px}
+.card{background:var(--bg2);border-radius:10px;padding:12px;text-align:left;transition:background .15s}
+.card:hover{background:var(--bg3)}
+.card .cv{aspect-ratio:1;border-radius:8px;margin-bottom:10px}
+.card b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card small{color:var(--tx2)}
+.cv{background:#333 center/cover no-repeat;display:grid;place-items:center;font-weight:800;color:rgba(255,255,255,.9);overflow:hidden;flex-shrink:0}
+
+.cont{display:flex;gap:12px;overflow-x:auto;padding-bottom:6px;scrollbar-width:none}
+.cont::-webkit-scrollbar{display:none}
+.ccard{flex:0 0 260px;display:flex;gap:10px;align-items:center;background:var(--bg2);border-radius:8px;overflow:hidden;text-align:left;padding-right:10px}
+.ccard .cv{width:64px;height:64px;font-size:20px}
+.ccard .m{min-width:0;flex:1}
+.ccard b{display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ccard small{color:var(--tx2);font-size:12px}
+.bar{height:3px;background:var(--line);border-radius:2px;margin-top:6px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--ac)}
+
+/* ---------- collection page ---------- */
+.hero{display:flex;gap:18px;align-items:flex-end;margin:10px 0 18px}
+.hero .cv{width:140px;height:140px;border-radius:10px;font-size:44px;box-shadow:0 8px 30px rgba(0,0,0,.5)}
+.hero h2{font-size:26px;margin:0 0 6px}
+.hero p{margin:0;color:var(--tx2)}
+.bigplay{width:52px;height:52px;border-radius:50%;background:var(--ac);color:#111;display:grid;place-items:center;margin-top:12px}
+.bigplay:hover{background:var(--ac2);transform:scale(1.04)}
+.back{display:inline-flex;align-items:center;gap:4px;color:var(--tx2);margin-top:6px}
+.back:hover{color:var(--tx)}
+
+.tracks{list-style:none;margin:0;padding:0}
+.tr{display:flex;align-items:center;gap:12px;padding:10px 8px;border-radius:8px;cursor:pointer}
+.tr:hover{background:var(--bg2)}
+.tr .n{width:24px;text-align:center;color:var(--tx3);font-variant-numeric:tabular-nums}
+.tr .m{flex:1;min-width:0}
+.tr .t{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tr .s{color:var(--tx2);font-size:12.5px;display:flex;gap:8px;align-items:center}
+.tr.playing .t,.tr.playing .n{color:var(--ac)}
+.tr .done{color:var(--ac)}
+.tr .bar{width:70px;margin:0}
+
+.empty,.msg{color:var(--tx2);padding:30px 0;text-align:center}
+.msg.err{color:#ff8a80;text-align:left;background:#2a1717;border-radius:10px;padding:16px;line-height:1.55}
+.spinner{width:34px;height:34px;border:3px solid var(--line);border-top-color:var(--ac);border-radius:50%;animation:spin 1s linear infinite;margin:40px auto 10px}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* ---------- mini player ---------- */
+#mini{position:fixed;left:8px;right:8px;bottom:calc(8px + var(--safe-b));z-index:10;background:#2b2b2b;border-radius:10px;display:flex;align-items:center;gap:10px;padding:8px 10px 10px;box-shadow:0 6px 24px rgba(0,0,0,.6);max-width:1084px;margin:0 auto;cursor:pointer}
+#mini .cv{width:44px;height:44px;border-radius:6px;font-size:16px}
+#mini .m{flex:1;min-width:0}
+#mini b{display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#mini small{color:var(--tx2);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
+#mini .prog{position:absolute;left:10px;right:10px;bottom:4px;height:2px;background:#555;border-radius:2px;overflow:hidden}
+#mini .prog i{display:block;height:100%;background:var(--tx);width:0}
+#mini .iconbtn{color:var(--tx)}
+
+/* ---------- full player ---------- */
+#full{position:fixed;inset:0;z-index:20;background:linear-gradient(180deg,var(--tint,#3a2a10) 0%,var(--bg) 65%);display:flex;flex-direction:column;padding:calc(10px + env(safe-area-inset-top,0px)) 24px calc(24px + var(--safe-b));transform:translateY(100%);transition:transform .3s ease;overflow-y:auto}
+#full.open{transform:none}
+#full .top{display:flex;align-items:center;justify-content:space-between}
+#full .top small{color:var(--tx2);text-transform:uppercase;letter-spacing:.08em;font-size:11px;text-align:center;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 8px}
+#full .art{width:min(78vw,360px,42vh);aspect-ratio:1;margin:4vh auto 3vh;border-radius:12px;font-size:72px;box-shadow:0 14px 50px rgba(0,0,0,.6)}
+.fwrap{width:100%;max-width:480px;margin:0 auto}
+#full h3{margin:0;font-size:21px}
+#full .sub{color:var(--tx2);margin-top:3px}
+.seek{margin:22px 0 4px}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:4px;border-radius:2px;background:linear-gradient(to right,var(--tx) var(--p,0%),#555 var(--p,0%));outline:none;margin:0}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;border-radius:50%;background:#fff;border:0}
+input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;background:#fff;border:0}
+.times{display:flex;justify-content:space-between;color:var(--tx2);font-size:12px;font-variant-numeric:tabular-nums;margin-top:8px}
+.ctrls{display:flex;align-items:center;justify-content:space-between;margin:14px 0 18px}
+.ctrls .iconbtn{color:var(--tx);width:48px;height:48px;position:relative}
+.ctrls .iconbtn span{position:absolute;font-size:10px;font-weight:700;top:50%;left:50%;transform:translate(-50%,-38%)}
+.pp{width:68px;height:68px;border-radius:50%;background:#fff;color:#111;display:grid;place-items:center}
+.pp:active{transform:scale(.96)}
+.extras{display:flex;justify-content:space-between;gap:10px}
+.pill{background:rgba(255,255,255,.1);border-radius:20px;padding:8px 14px;font-size:13px;display:flex;align-items:center;gap:6px;color:var(--tx)}
+.pill.on{background:var(--ac);color:#111}
+
+/* ---------- sheet / modal ---------- */
+.sheet-bg{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:30;display:flex;align-items:flex-end;justify-content:center}
+.sheet{background:#242424;width:100%;max-width:480px;border-radius:14px 14px 0 0;padding:18px 18px calc(18px + var(--safe-b))}
+.sheet h4{margin:0 0 10px;font-size:16px}
+.sheet button.opt{display:block;width:100%;text-align:left;padding:13px 10px;border-radius:8px}
+.sheet button.opt:hover{background:#333}
+.sheet button.opt.sel{color:var(--ac);font-weight:700}
+
+/* ---------- setup ---------- */
+.setup{max-width:520px;margin:30px auto;background:var(--bg2);border-radius:14px;padding:24px}
+.setup h2{margin-top:0}
+.setup label{display:block;margin:16px 0 6px;color:var(--tx2);font-size:13px}
+.setup input{width:100%;background:var(--bg3);border:1px solid var(--line);border-radius:8px;padding:11px 12px;color:var(--tx)}
+.setup .go{margin-top:20px;background:var(--ac);color:#111;font-weight:700;border-radius:24px;padding:12px 22px}
+.setup p{color:var(--tx2);font-size:14px}
+
+#toast{position:fixed;left:50%;bottom:calc(90px + var(--safe-b));transform:translateX(-50%);background:#eee;color:#111;padding:10px 16px;border-radius:8px;font-size:14px;z-index:40;max-width:90vw;text-align:center;opacity:0;transition:opacity .2s;pointer-events:none}
+#toast.show{opacity:1}
+
+@media (min-width:700px){
+  .hero .cv{width:190px;height:190px}
+  .hero h2{font-size:34px}
+}
+</style>
+</head>
+<body>
+
+<header>
+  <h1 id="appTitle">Conferencias</h1>
+  <button class="iconbtn" id="btnRefresh" title="Actualizar desde Drive" aria-label="Actualizar">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+  </button>
+</header>
+<div class="search" id="searchBox">
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+  <input id="q" type="search" placeholder="Buscar conferencias…" autocomplete="off">
+</div>
+
+<main id="view"></main>
+
+<!-- mini player -->
+<div id="mini" class="hidden">
+  <div class="cv" id="miniCv"></div>
+  <div class="m"><b id="miniT"></b><small id="miniS"></small></div>
+  <button class="iconbtn" id="miniBack" aria-label="Retroceder 15 segundos">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 3v5h5"/></svg>
+  </button>
+  <button class="iconbtn" id="miniPP" aria-label="Reproducir/Pausar"></button>
+  <div class="prog"><i id="miniProg"></i></div>
+</div>
+
+<!-- full player -->
+<div id="full" aria-hidden="true">
+  <div class="top">
+    <button class="iconbtn" id="fullClose" aria-label="Cerrar reproductor">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg>
+    </button>
+    <small id="fullCol"></small>
+    <span style="width:40px"></span>
+  </div>
+  <div class="cv art" id="fullCv"></div>
+  <div class="fwrap">
+    <h3 id="fullT"></h3>
+    <div class="sub" id="fullS"></div>
+    <div class="seek"><input type="range" id="seek" min="0" max="1000" value="0" step="1" aria-label="Posición"></div>
+    <div class="times"><span id="tCur">0:00</span><span id="tRem">-0:00</span></div>
+    <div class="ctrls">
+      <button class="iconbtn" id="bPrev" aria-label="Anterior"><svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg></button>
+      <button class="iconbtn" id="bBack" aria-label="Retroceder 15 segundos"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 3v5h5"/></svg><span>15</span></button>
+      <button class="pp" id="bPP" aria-label="Reproducir/Pausar"></button>
+      <button class="iconbtn" id="bFwd" aria-label="Adelantar 30 segundos"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 3v5h-5"/></svg><span>30</span></button>
+      <button class="iconbtn" id="bNext" aria-label="Siguiente"><svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor"><path d="M16 5h2v14h-2zM4 5v14l11-7z"/></svg></button>
+    </div>
+    <div class="extras">
+      <button class="pill" id="bSpeed">1x</button>
+      <button class="pill" id="bSleep"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg><span id="sleepTxt">Temporizador</span></button>
+      <button class="pill" id="bDone">✓ Escuchada</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script src="config.js"></script>
+<script>
+(() => {
+"use strict";
+// ================= utilidades =================
+const $ = id => document.getElementById(id);
+const API = "https://www.googleapis.com/drive/v3";
+const FOLDER_MIME = "application/vnd.google-apps.folder";
+const AUDIO_RE = /\.(mp3|m4a|m4b|aac|ogg|oga|opus|wav|flac|webm)$/i;
+const IMG_RE = /\.(jpe?g|png|webp|gif)$/i;
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const load = (k, d) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } };
+const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
+const fmt = s => {
+  if (!isFinite(s) || s < 0) s = 0;
+  s = Math.floor(s);
+  const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60;
+  return h ? `${h}:${String(m).padStart(2,"0")}:${String(x).padStart(2,"0")}` : `${m}:${String(x).padStart(2,"0")}`;
+};
+const fmtLong = s => { s = Math.round(s/60); if (s < 60) return `${s} min`; return `${Math.floor(s/60)} h ${s%60 ? s%60+" min" : ""}`.trim(); };
+const cleanName = n => n.replace(/\.[^.]+$/, "").replace(/[_]+/g, " ").replace(/\s+/g, " ").trim();
+const hash = s => { let h = 0; for (const c of s) h = (h * 31 + c.charCodeAt(0)) | 0; return Math.abs(h); };
+const norm = s => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+let toastT;
+function toast(msg, ms = 2600) { const t = $("toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("show"), ms); }
+
+const ICON_PLAY = '<svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l13-7.5z"/></svg>';
+const ICON_PAUSE = '<svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>';
+const ICON_PLAY_BIG = '<svg width="30" height="30" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l13-7.5z"/></svg>';
+const ICON_PAUSE_BIG = '<svg width="30" height="30" viewBox="0 0 24 24" fill="currentColor"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>';
+
+// ================= configuración =================
+function parseFolderId(s) {
+  s = (s || "").trim();
+  const m = s.match(/folders\/([\w-]+)/) || s.match(/[?&]id=([\w-]+)/);
+  return m ? m[1] : s;
+}
+const C = window.APP_CONFIG || {};
+const local = load("cfg", {});
+const cfg = {
+  title: C.TITLE || "Mis Conferencias",
+  key: (C.API_KEY || local.key || "").trim(),
+  folder: parseFolderId(C.FOLDER_ID || local.folder || ""),
+  baked: !!(C.API_KEY && C.FOLDER_ID),
+};
+document.title = cfg.title;
+$("appTitle").textContent = cfg.title;
+
+const mediaUrl = id => `${API}/files/${id}?alt=media&supportsAllDrives=true&key=${encodeURIComponent(cfg.key)}`;
+
+// ================= estado =================
+let library = load("library", null);           // {collections:[...], at}
+let progress = load("progress", {});            // id -> {t, d, done, at}
+let prefs = load("prefs", { speed: 1, last: null });
+let current = null, queue = [], qi = -1;
+let sleep = { mode: null, until: 0, timer: null };
+
+// ================= Drive =================
+async function apiError(r) {
+  let detail = "";
+  try { const j = await r.json(); detail = j.error && j.error.message || ""; } catch {}
+  const e = new Error(detail || `HTTP ${r.status}`); e.status = r.status; return e;
+}
+async function listChildren(folderId) {
+  const out = []; let pageToken = "";
+  do {
+    const p = new URLSearchParams({
+      q: `'${folderId}' in parents and trashed=false`,
+      key: cfg.key, pageSize: "1000", orderBy: "name_natural",
+      fields: "nextPageToken,files(id,name,mimeType,size)",
+      supportsAllDrives: "true", includeItemsFromAllDrives: "true",
+    });
+    if (pageToken) p.set("pageToken", pageToken);
+    const r = await fetch(`${API}/files?${p}`);
+    if (!r.ok) throw await apiError(r);
+    const j = await r.json();
+    out.push(...(j.files || [])); pageToken = j.nextPageToken;
+  } while (pageToken);
+  return out;
+}
+async function scanFolder(id, name, path, depth, cols) {
+  const files = await listChildren(id);
+  const audio = files.filter(f => f.mimeType !== FOLDER_MIME && ((f.mimeType || "").startsWith("audio/") || AUDIO_RE.test(f.name)));
+  const imgs = files.filter(f => (f.mimeType || "").startsWith("image/") || IMG_RE.test(f.name));
+  const subs = files.filter(f => f.mimeType === FOLDER_MIME);
+  if (audio.length) {
+    const cover = imgs.find(i => /^(cover|portada|caratula|carátula|folder)\./i.test(i.name)) || imgs[0];
+    cols.push({
+      id, name, path, cover: cover ? cover.id : null,
+      tracks: audio.map(f => ({ id: f.id, name: cleanName(f.name), size: +f.size || 0, col: id })),
+    });
+  }
+  if (depth < 4) await Promise.all(subs.map(s => scanFolder(s.id, s.name, path ? `${path} / ${s.name}` : s.name, depth + 1, cols)));
+}
+async function refreshLibrary(silent) {
+  if (!silent) renderLoading();
+  const cols = [];
+  await scanFolder(cfg.folder, "Sin carpeta", "", 0, cols);
+  // la raíz va al final con nombre amigable; el resto ordenado por nombre
+  cols.sort((a, b) => (a.id === cfg.folder) - (b.id === cfg.folder) || a.path.localeCompare(b.path, "es", { numeric: true }));
+  library = { collections: cols, at: Date.now() };
+  save("library", library);
+}
+
+// ================= índices =================
+const colById = id => library && library.collections.find(c => c.id === id);
+function trackById(id) {
+  if (!library) return null;
+  for (const c of library.collections) { const t = c.tracks.find(t => t.id === id); if (t) return t; }
+  return null;
+}
+const colLabel = c => c.id === cfg.folder ? "Sueltas" : c.name;
+
+// ================= portadas =================
+function coverHTML(col, cls = "") {
+  const label = col ? colLabel(col) : "?";
+  if (col && col.cover) return `<div class="cv ${cls}" style="background-image:url('${mediaUrl(col.cover)}')"></div>`;
+  const h = hash(label), a = h % 360, b = (a + 40) % 360;
+  const ini = label.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join("").toUpperCase();
+  return `<div class="cv ${cls}" style="background:linear-gradient(135deg,hsl(${a} 55% 38%),hsl(${b} 60% 22%))">${esc(ini)}</div>`;
+}
+function setCover(el, col) {
+  const tmp = document.createElement("div"); tmp.innerHTML = coverHTML(col);
+  const src = tmp.firstChild;
+  el.style.cssText = src.style.cssText; el.innerHTML = src.innerHTML;
+}
+
+// ================= vistas =================
+const view = $("view");
+function renderLoading(msg = "Cargando tu biblioteca desde Drive…") {
+  view.innerHTML = `<div class="spinner"></div><div class="msg">${esc(msg)}</div>`;
+}
+function renderError(e) {
+  let help = "";
+  if (e.status === 400 || /API key not valid/i.test(e.message)) help = "La clave de API no es válida. Revísala en config.js (debe empezar por <b>AIza</b>).";
+  else if (e.status === 403) help = "Google rechazó la petición. Revisa: <br>1) que activaste la <b>Google Drive API</b> en tu proyecto,<br>2) que la restricción de la clave incluye este sitio (" + esc(location.origin) + "/*),<br>3) que la carpeta está compartida como <b>“Cualquier persona con el enlace”</b>.";
+  else if (e.status === 404) help = "No se encontró la carpeta. Revisa el enlace/ID y que esté compartida como <b>“Cualquier persona con el enlace”</b>.";
+  else help = "No hay conexión o Drive no respondió. Inténtalo de nuevo.";
+  view.innerHTML = `<div class="msg err"><b>No se pudo leer tu Drive.</b><br>${help}<br><br><small style="opacity:.7">Detalle: ${esc(e.message)}</small></div>`
+    + (library ? "" : "") ;
+}
+function renderSetup() {
+  $("searchBox").classList.add("hidden"); $("btnRefresh").classList.add("hidden");
+  view.innerHTML = `
+  <div class="setup">
+    <h2>Configura tu app</h2>
+    <p>Pega tu clave de API de Google y el enlace de tu carpeta de Drive. Las instrucciones están en el archivo <b>README</b>.
+    Para que otras personas la usen sin configurar nada, pon estos mismos datos en <b>config.js</b>.</p>
+    <label for="sKey">Clave de API de Google</label>
+    <input id="sKey" placeholder="AIza..." value="${esc(cfg.key)}">
+    <label for="sFolder">Enlace de la carpeta de Drive</label>
+    <input id="sFolder" placeholder="https://drive.google.com/drive/folders/..." value="${esc(cfg.folder)}">
+    <button class="go" id="sGo">Guardar y abrir</button>
+  </div>`;
+  $("sGo").onclick = () => {
+    save("cfg", { key: $("sKey").value.trim(), folder: parseFolderId($("sFolder").value) });
+    localStorage.removeItem("library"); location.reload();
+  };
+}
+
+function trackMeta(t) {
+  const p = progress[t.id];
+  if (p && p.done) return `<span class="done">✓ Escuchada</span>${p.d ? `<span>${fmtLong(p.d)}</span>` : ""}`;
+  if (p && p.d && p.t > 5) return `<span class="bar"><i style="width:${Math.min(100, p.t / p.d * 100)}%"></i></span><span>Quedan ${fmtLong(p.d - p.t)}</span>`;
+  if (p && p.d) return `<span>${fmtLong(p.d)}</span>`;
+  return t.size ? `<span>${(t.size / 1048576).toFixed(0)} MB</span>` : "";
+}
+function trackRow(t, i, showCol) {
+  const c = colById(t.col);
+  const playing = current && current.id === t.id;
+  return `<li class="tr${playing ? " playing" : ""}" data-id="${t.id}">
+    <span class="n">${playing ? "♪" : i + 1}</span>
+    <div class="m"><div class="t">${esc(t.name)}</div>
+      <div class="s">${showCol && c ? `<span>${esc(colLabel(c))}</span>` : ""}${trackMeta(t)}</div></div>
+  </li>`;
+}
+function bindRows(list) {
+  view.querySelectorAll(".tr").forEach(li => li.onclick = () => {
+    const t = list.find(x => x.id === li.dataset.id);
+    if (current && current.id === t.id) { togglePlay(); return; }
+    playTrack(t, list);
+  });
+}
+
+function renderHome() {
+  $("searchBox").classList.remove("hidden");
+  const cols = library.collections;
+  if (!cols.length) { view.innerHTML = `<div class="empty">No encontré audios en tu carpeta. Sube tus MP3 a Drive y pulsa ↻.</div>`; return; }
+  const inProg = Object.entries(progress)
+    .filter(([id, p]) => !p.done && p.t > 5 && trackById(id))
+    .sort((a, b) => b[1].at - a[1].at).slice(0, 12)
+    .map(([id]) => trackById(id));
+  let html = "";
+  if (inProg.length) {
+    html += `<h2>Continuar escuchando</h2><div class="cont">` + inProg.map(t => {
+      const p = progress[t.id], c = colById(t.col);
+      return `<button class="ccard" data-id="${t.id}">${coverHTML(c)}<div class="m"><b>${esc(t.name)}</b>
+        <small>Quedan ${fmtLong(p.d - p.t)}</small><div class="bar"><i style="width:${p.t / p.d * 100}%"></i></div></div></button>`;
+    }).join("") + `</div>`;
+  }
+  html += `<h2>Colecciones</h2><div class="grid">` + cols.map(c => {
+    const done = c.tracks.filter(t => progress[t.id] && progress[t.id].done).length;
+    return `<button class="card" data-col="${c.id}">${coverHTML(c)}<b>${esc(colLabel(c))}</b>
+      <small>${c.tracks.length} audio${c.tracks.length > 1 ? "s" : ""}${done ? ` · ${done} escuchado${done > 1 ? "s" : ""}` : ""}</small></button>`;
+  }).join("") + `</div>`;
+  view.innerHTML = html;
+  view.querySelectorAll(".ccard").forEach(b => b.onclick = () => {
+    const t = trackById(b.dataset.id); playTrack(t, colById(t.col).tracks);
+  });
+  view.querySelectorAll(".card").forEach(b => b.onclick = () => location.hash = "#/c/" + b.dataset.col);
+}
+
+function renderCollection(id) {
+  const c = colById(id);
+  if (!c) { location.hash = "#/"; return; }
+  $("searchBox").classList.add("hidden");
+  const total = c.tracks.reduce((s, t) => s + ((progress[t.id] || {}).d || 0), 0);
+  const next = c.tracks.find(t => !(progress[t.id] && progress[t.id].done)) || c.tracks[0];
+  view.innerHTML = `
+    <button class="back" id="goBack"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m15 18-6-6 6-6"/></svg>Inicio</button>
+    <div class="hero">${coverHTML(c)}<div>
+      <h2>${esc(colLabel(c))}</h2>
+      <p>${c.path && c.path !== c.name ? esc(c.path) + " · " : ""}${c.tracks.length} audio${c.tracks.length > 1 ? "s" : ""}${c.tracks.every(t => (progress[t.id] || {}).d) ? " · " + fmtLong(total) : ""}</p>
+      <button class="bigplay" id="playAll" aria-label="Reproducir">${ICON_PLAY}</button>
+    </div></div>
+    <ul class="tracks">${c.tracks.map((t, i) => trackRow(t, i)).join("")}</ul>`;
+  $("goBack").onclick = () => history.length > 1 ? history.back() : (location.hash = "#/");
+  $("playAll").onclick = () => playTrack(next, c.tracks);
+  bindRows(c.tracks);
+}
+
+function renderSearch(q) {
+  const nq = norm(q);
+  const all = library.collections.flatMap(c => c.tracks);
+  const hits = all.filter(t => norm(t.name).includes(nq) || norm(colLabel(colById(t.col))).includes(nq));
+  view.innerHTML = hits.length
+    ? `<h2>${hits.length} resultado${hits.length > 1 ? "s" : ""}</h2><ul class="tracks">${hits.map((t, i) => trackRow(t, i, true)).join("")}</ul>`
+    : `<div class="empty">Nada coincide con “${esc(q)}”.</div>`;
+  bindRows(hits);
+}
+
+function route() {
+  if (!library) return;
+  const q = $("q").value.trim();
+  const m = location.hash.match(/^#\/c\/([\w-]+)/);
+  if (m) renderCollection(m[1]);
+  else if (q) renderSearch(q);
+  else renderHome();
+}
+const rerenderSoft = () => { const y = scrollY; route(); scrollTo(0, y); };
+
+// ================= reproductor =================
+const audio = new Audio();
+audio.preload = "metadata";
+let pendingSeek = 0, lastSave = 0;
+
+function playTrack(t, list) {
+  queue = list.slice(); qi = queue.findIndex(x => x.id === t.id);
+  loadTrack(t, true);
+}
+function loadTrack(t, autoplay) {
+  current = t;
+  const p = progress[t.id];
+  pendingSeek = p && !p.done && p.t > 5 ? Math.max(0, p.t - 3) : 0;
+  audio.src = mediaUrl(t.id);
+  audio.playbackRate = prefs.speed;
+  prefs.last = { id: t.id, queue: queue.map(x => x.id) }; save("prefs", prefs);
+  updateNowPlaying();
+  if (autoplay) audio.play().catch(err => { if (err.name !== "AbortError") toast("Toca ▶ para reproducir"); });
+  rerenderSoft();
+}
+function togglePlay() { if (!current) return; audio.paused ? audio.play().catch(() => {}) : audio.pause(); }
+function skip(sec) { if (!current) return; audio.currentTime = Math.max(0, Math.min((audio.duration || 1e9) - 1, audio.currentTime + sec)); }
+function next() { if (qi < queue.length - 1) { qi++; loadTrack(queue[qi], true); } else toast("Fin de la lista"); }
+function prev() {
+  if (audio.currentTime > 10 || qi <= 0) { audio.currentTime = 0; return; }
+  qi--; loadTrack(queue[qi], true);
+}
+function saveProgress(force) {
+  if (!current || !isFinite(audio.duration)) return;
+  const now = Date.now();
+  if (!force && now - lastSave < 5000) return;
+  lastSave = now;
+  const p = progress[current.id] || {};
+  p.t = audio.currentTime; p.d = audio.duration; p.at = now;
+  if (p.t / p.d > 0.97) p.done = true;
+  progress[current.id] = p; save("progress", progress);
+}
+
+audio.addEventListener("loadedmetadata", () => {
+  audio.playbackRate = prefs.speed;
+  if (pendingSeek && pendingSeek < audio.duration - 5) audio.currentTime = pendingSeek;
+  pendingSeek = 0;
+  const p = progress[current.id] || {}; p.d = audio.duration; p.at = p.at || Date.now(); progress[current.id] = p; save("progress", progress);
+});
+audio.addEventListener("play", () => { audio.playbackRate = prefs.speed; syncPP(); setMediaState(); });
+audio.addEventListener("pause", () => { syncPP(); saveProgress(true); setMediaState(); });
+audio.addEventListener("timeupdate", () => {
+  syncTime(); saveProgress(false);
+  if (sleep.mode === "time" && Date.now() >= sleep.until) { clearSleep(); fadeOutPause(); }
+});
+audio.addEventListener("ended", () => {
+  const p = progress[current.id] || {}; p.done = true; p.t = audio.duration; p.d = audio.duration; p.at = Date.now();
+  progress[current.id] = p; save("progress", progress);
+  if (sleep.mode === "end") { clearSleep(); toast("Temporizador: fin del episodio"); syncPP(); rerenderSoft(); return; }
+  next();
+});
+audio.addEventListener("waiting", () => $("fullS").dataset.loading = "1");
+audio.addEventListener("error", () => {
+  if (!current || !audio.src) return;
+  toast("No se pudo reproducir este audio. Revisa que el archivo esté compartido como “Cualquier persona con el enlace”.", 6000);
+  syncPP();
+});
+document.addEventListener("visibilitychange", () => { if (document.hidden) saveProgress(true); });
+addEventListener("pagehide", () => saveProgress(true));
+
+function fadeOutPause() {
+  const v0 = audio.volume; let k = 0;
+  const iv = setInterval(() => {
+    k++; audio.volume = Math.max(0, v0 * (1 - k / 20));
+    if (k >= 20) { clearInterval(iv); audio.pause(); audio.volume = v0; toast("Temporizador: pausado"); }
+  }, 300);
+}
+
+// ----- UI del reproductor -----
+function updateNowPlaying() {
+  if (!current) return;
+  const c = colById(current.col);
+  $("mini").classList.remove("hidden");
+  $("miniT").textContent = current.name; $("miniS").textContent = c ? colLabel(c) : "";
+  $("fullT").textContent = current.name; $("fullS").textContent = c ? colLabel(c) : "";
+  $("fullCol").textContent = c ? colLabel(c) : "";
+  setCover($("miniCv"), c); setCover($("fullCv"), c);
+  $("full").style.setProperty("--tint", `hsl(${hash(c ? colLabel(c) : "x") % 360} 35% 22%)`);
+  syncPP(); syncTime(); syncDone();
+  if ("mediaSession" in navigator) {
+    const art = c && c.cover ? [{ src: mediaUrl(c.cover), sizes: "512x512" }] : [{ src: new URL("icon-512.png", location.href).href, sizes: "512x512", type: "image/png" }];
+    navigator.mediaSession.metadata = new MediaMetadata({ title: current.name, artist: c ? colLabel(c) : "", album: cfg.title, artwork: art });
+  }
+}
+function syncPP() {
+  const playing = !audio.paused;
+  $("miniPP").innerHTML = playing ? ICON_PAUSE : ICON_PLAY;
+  $("bPP").innerHTML = playing ? ICON_PAUSE_BIG : ICON_PLAY_BIG;
+}
+let seeking = false;
+function syncTime() {
+  const d = audio.duration, t = audio.currentTime;
+  const pct = isFinite(d) && d ? t / d * 100 : 0;
+  $("miniProg").style.width = pct + "%";
+  if (!seeking) { $("seek").value = Math.round(pct * 10); $("seek").style.setProperty("--p", pct + "%"); }
+  $("tCur").textContent = fmt(t);
+  $("tRem").textContent = isFinite(d) ? "-" + fmt((d - t) / (prefs.speed || 1)) : "--:--";
+  if (sleep.mode === "time") $("sleepTxt").textContent = fmt((sleep.until - Date.now()) / 1000);
+}
+function syncDone() {
+  const p = current && progress[current.id];
+  $("bDone").textContent = p && p.done ? "↺ No escuchada" : "✓ Escuchada";
+}
+function setMediaState() {
+  if (!("mediaSession" in navigator)) return;
+  navigator.mediaSession.playbackState = audio.paused ? "paused" : "playing";
+  try { if (isFinite(audio.duration)) navigator.mediaSession.setPositionState({ duration: audio.duration, position: Math.min(audio.currentTime, audio.duration), playbackRate: audio.playbackRate }); } catch {}
+}
+if ("mediaSession" in navigator) {
+  const ms = navigator.mediaSession, h = (a, f) => { try { ms.setActionHandler(a, f); } catch {} };
+  h("play", () => audio.play()); h("pause", () => audio.pause());
+  h("seekbackward", e => skip(-(e.seekOffset || 15))); h("seekforward", e => skip(e.seekOffset || 30));
+  h("previoustrack", prev); h("nexttrack", next);
+  h("seekto", e => { audio.currentTime = e.seekTime; setMediaState(); });
+}
+
+// controles
+$("mini").onclick = e => { if (e.target.closest("button")) return; openFull(); };
+$("miniPP").onclick = togglePlay; $("miniBack").onclick = () => skip(-15);
+$("bPP").onclick = togglePlay; $("bBack").onclick = () => skip(-15); $("bFwd").onclick = () => skip(30);
+$("bPrev").onclick = prev; $("bNext").onclick = next;
+$("fullClose").onclick = closeFull;
+function openFull() { $("full").classList.add("open"); $("full").setAttribute("aria-hidden", "false"); history.pushState({ full: 1 }, ""); }
+function closeFull() { if ($("full").classList.contains("open")) { $("full").classList.remove("open"); $("full").setAttribute("aria-hidden", "true"); if (history.state && history.state.full) history.back(); } }
+addEventListener("popstate", () => { $("full").classList.remove("open"); });
+
+const seek = $("seek");
+seek.addEventListener("input", () => {
+  seeking = true; const pct = seek.value / 10; seek.style.setProperty("--p", pct + "%");
+  if (isFinite(audio.duration)) $("tCur").textContent = fmt(audio.duration * pct / 100);
+});
+seek.addEventListener("change", () => {
+  if (isFinite(audio.duration)) audio.currentTime = audio.duration * seek.value / 1000;
+  seeking = false; saveProgress(true);
+});
+
+// velocidad
+const SPEEDS = [0.75, 1, 1.25, 1.5, 1.75, 2];
+function setSpeed(s) { prefs.speed = s; save("prefs", prefs); audio.playbackRate = s; $("bSpeed").textContent = s + "x"; $("bSpeed").classList.toggle("on", s !== 1); setMediaState(); }
+$("bSpeed").onclick = () => sheet("Velocidad", SPEEDS.map(s => ({ label: s + "x" + (s === 1 ? " (normal)" : ""), sel: s === prefs.speed, fn: () => setSpeed(s) })));
+
+// temporizador
+function clearSleep() { sleep = { mode: null, until: 0 }; $("sleepTxt").textContent = "Temporizador"; $("bSleep").classList.remove("on"); }
+$("bSleep").onclick = () => sheet("Pausar automáticamente en…", [
+  ...[15, 30, 45, 60, 90].map(m => ({ label: `${m} minutos`, fn: () => { sleep = { mode: "time", until: Date.now() + m * 60000 }; $("bSleep").classList.add("on"); syncTime(); toast(`Se pausará en ${m} minutos`); } })),
+  { label: "Al terminar esta conferencia", sel: sleep.mode === "end", fn: () => { sleep = { mode: "end" }; $("bSleep").classList.add("on"); $("sleepTxt").textContent = "Fin del audio"; } },
+  ...(sleep.mode ? [{ label: "Desactivar temporizador", fn: clearSleep }] : []),
+]);
+
+$("bDone").onclick = () => {
+  if (!current) return;
+  const p = progress[current.id] || { t: 0, d: audio.duration || 0 };
+  p.done = !p.done; if (!p.done) p.t = 0; p.at = Date.now();
+  progress[current.id] = p; save("progress", progress); syncDone(); rerenderSoft();
+  toast(p.done ? "Marcada como escuchada" : "Marcada como no escuchada");
+};
+
+function sheet(title, opts) {
+  const bg = document.createElement("div"); bg.className = "sheet-bg";
+  bg.innerHTML = `<div class="sheet"><h4>${esc(title)}</h4>${opts.map((o, i) => `<button class="opt${o.sel ? " sel" : ""}" data-i="${i}">${esc(o.label)}</button>`).join("")}</div>`;
+  bg.onclick = e => { const b = e.target.closest(".opt"); if (b) opts[b.dataset.i].fn(); if (b || e.target === bg) bg.remove(); };
+  document.body.appendChild(bg);
+}
+
+// teclado (computador)
+addEventListener("keydown", e => {
+  if (e.target.tagName === "INPUT" && e.target.type !== "range") return;
+  if (e.code === "Space") { e.preventDefault(); togglePlay(); }
+  else if (e.code === "ArrowLeft") skip(-15);
+  else if (e.code === "ArrowRight") skip(30);
+  else if (e.code === "Escape") closeFull();
+});
+
+// búsqueda y rutas
+let qT; $("q").addEventListener("input", () => { clearTimeout(qT); qT = setTimeout(route, 150); });
+addEventListener("hashchange", () => { route(); scrollTo(0, 0); });
+$("btnRefresh").onclick = async () => {
+  try { await refreshLibrary(false); toast("Biblioteca actualizada"); route(); }
+  catch (e) { renderError(e); }
+};
+
+// ================= arranque =================
+async function start() {
+  setSpeed(prefs.speed || 1);
+  if (!cfg.key || !cfg.folder) { renderSetup(); return; }
+  if (library) {
+    route(); restoreLast();
+    // actualiza en segundo plano
+    refreshLibrary(true).then(rerenderSoft).catch(() => {});
+  } else {
+    try { await refreshLibrary(false); route(); restoreLast(); }
+    catch (e) { renderError(e); }
+  }
+}
+function restoreLast() {
+  if (current || !prefs.last) return;
+  const t = trackById(prefs.last.id); if (!t) return;
+  queue = (prefs.last.queue || []).map(trackById).filter(Boolean);
+  if (!queue.length) queue = colById(t.col).tracks.slice();
+  qi = queue.findIndex(x => x.id === t.id);
+  loadTrack(t, false);
+}
+
+if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
+start();
+})();
+</script>
+</body>
+</html>
