@@ -1,4 +1,4 @@
-# Mis Conferencias
+# Conferencias
 
 Una app web para escuchar conferencias, que se instala en el celular como cualquier app. Los MP3 se guardan en **GitHub Releases**, que es gratis, aguanta archivos de hasta 2 GB y está hecho para descargas. La app vive en **GitHub Pages**: https://honarevalo855.github.io/conferencias/
 
@@ -15,6 +15,16 @@ Cada **Release** del repositorio es una **colección**.
 
 **Para agregar audios a una colección que ya existe:**
 Releases → abre la colección → ícono del lápiz (**Edit**) → arrastra los MP3 nuevos → **Update release**.
+
+**Música por temáticas:**
+Funciona igual, pero la etiqueta (*tag*) debe empezar por `musica-`, por ejemplo `musica-relajacion` o `musica-mantras`. Esas colecciones salen en la sección **Música**. Ahí la app no guarda el minuto donde ibas, reproduce siempre a velocidad normal y tiene botón **Aleatorio**.
+
+**Títulos con tildes (opcional):**
+GitHub cambia los espacios de los nombres de archivo por puntos y a veces quita las tildes. La app limpia los puntos sola. Si quieres que un título se vea exacto, escríbelo en la **descripción** del Release, una línea por audio, con el número del archivo:
+```
+1. La idolatría y la prueba de fuego
+2. Los Cinco Budas Dhyani
+```
 
 Notas:
 - Pon números al inicio de los nombres (`01 - ...`, `02 - ...`) para que salgan en orden.
