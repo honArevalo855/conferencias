@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Diagnóstico</title>
+<style>
+body{margin:0;padding:18px;font:15px/1.45 system-ui,sans-serif;background:#fdfcff;color:#2b3170}
+h1{font-size:22px;margin:0 0 4px}
+p{color:#6f76b4;margin:0 0 14px}
+.t{background:#fff;border:1px solid #e6e3f7;border-radius:12px;padding:12px;margin-bottom:10px}
+.t b{display:block}
+.t small{display:block;color:#6f76b4;word-break:break-all;margin-top:3px}
+.ok{color:#2f8a6c}.bad{color:#b0407a}.wait{color:#8a7fd0}
+</style>
+</head>
+<body>
+<h1>Diagnóstico de la app</h1>
+<p>Espera a que terminen todas las pruebas y toma una captura de pantalla.</p>
+<div id="out"></div>
+<script src="config.js"></script>
+<script>
+(async () => {
+const C = window.APP_CONFIG || {};
+const key = (C.API_KEY || "").trim();
+const raw = (C.FOLDER_ID || "").trim();
+const m = raw.match(/folders\/([\w-]+)/) || raw.match(/[?&]id=([\w-]+)/);
+const folder = m ? m[1] : raw;
+const API = "https://www.googleapis.com/drive/v3";
+const out = document.getElementById("out");
+function row(title) {
+  const d = document.createElement("div"); d.className = "t";
+  d.innerHTML = `<b class="wait">⏳ ${title}</b><small></small>`; out.appendChild(d);
+  return (ok, detail) => { d.querySelector("b").className = ok ? "ok" : "bad"; d.querySelector("b").textContent = (ok ? "✅ " : "❌ ") + title; d.querySelector("small").textContent = detail; };
+}
+const timeout = (p, ms) => Promise.race([p, new Promise((_, r) => setTimeout(() => r(new Error("tardó más de " + ms / 1000 + " s")), ms))]);
+
+const info = row("Dispositivo");
+const cn = navigator.connection ? ` · red: ${navigator.connection.effectiveType || "?"}` : "";
+info(true, navigator.userAgent + cn + (window.matchMedia("(display-mode: standalone)").matches ? " · abierta como app instalada" : " · abierta en el navegador"));
+
+// 1. listado
+const r1 = row("1. Leer la carpeta de Drive");
+let audioId = null, imgId = null;
+try {
+  const all = []; const queue = [folder];
+  while (queue.length && all.length < 200) {
+    const id = queue.shift();
+    const p = new URLSearchParams({ q: `'${id}' in parents and trashed=false`, key, pageSize: "200", fields: "files(id,name,mimeType,size)", supportsAllDrives: "true", includeItemsFromAllDrives: "true" });
+    const r = await timeout(fetch(`${API}/files?${p}`), 15000);
+    const j = await r.json();
+    if (!r.ok) throw new Error(`(${r.status}) ${j.error && j.error.message}`);
+    for (const f of j.files) { all.push(f); if (f.mimeType === "application/vnd.google-apps.folder") queue.push(f.id); }
+  }
+  const a = all.find(f => /^audio\//.test(f.mimeType) || /\.mp3$/i.test(f.name));
+  const i = all.find(f => /^image\//.test(f.mimeType));
+  audioId = a && a.id; imgId = i && i.id;
+  r1(true, `${all.length} elementos. Audio de prueba: ${a ? a.name : "ninguno"} · Imagen de prueba: ${i ? i.name : "ninguna"}`);
+} catch (e) { r1(false, e.message); }
+
+const media = id => `${API}/files/${id}?alt=media&supportsAllDrives=true&key=${encodeURIComponent(key)}`;
+
+// 2. imagen miniatura
+const r2 = row("2. Portada (miniatura de Drive)");
+if (imgId) await new Promise(res => { const im = new Image(); const t0 = Date.now(); const to = setTimeout(() => { r2(false, "tardó más de 20 s"); res(); }, 20000);
+  im.onload = () => { clearTimeout(to); r2(true, `${im.naturalWidth}×${im.naturalHeight} en ${Date.now() - t0} ms`); res(); };
+  im.onerror = () => { clearTimeout(to); r2(false, "no cargó"); res(); };
+  im.referrerPolicy = "no-referrer"; im.src = `https://drive.google.com/thumbnail?id=${imgId}&sz=w600`; });
+else r2(false, "no hay imagen para probar");
+
+// 3. imagen original
+const r3 = row("3. Portada (archivo original)");
+if (imgId) await new Promise(res => { const im = new Image(); const t0 = Date.now(); const to = setTimeout(() => { r3(false, "tardó más de 30 s"); res(); }, 30000);
+  im.onload = () => { clearTimeout(to); r3(true, `${im.naturalWidth}×${im.naturalHeight} en ${Date.now() - t0} ms`); res(); };
+  im.onerror = () => { clearTimeout(to); r3(false, "no cargó"); res(); };
+  im.src = media(imgId); });
+else r3(false, "no hay imagen para probar");
+
+// 4. audio por fetch
+const r4 = row("4. Descargar el inicio del audio");
+if (audioId) {
+  try {
+    const r = await timeout(fetch(media(audioId), { headers: { Range: "bytes=0-1023" } }), 20000);
+    if (r.ok || r.status === 206) { const b = await r.arrayBuffer(); r4(true, `estado ${r.status} · ${b.byteLength} bytes · ${r.headers.get("content-type")} · ${r.url.split("?")[0]}`); }
+    else { const t = await r.text(); r4(false, `estado ${r.status} · ${t.slice(0, 300)}`); }
+  } catch (e) { r4(false, e.message); }
+} else r4(false, "no hay audio para probar");
+
+// 5. audio en el reproductor
+const r5 = row("5. Cargar el audio en el reproductor");
+if (audioId) await new Promise(res => { const a = new Audio(); const t0 = Date.now(); const to = setTimeout(() => { r5(false, "tardó más de 30 s"); res(); }, 30000);
+  a.preload = "metadata";
+  a.onloadedmetadata = () => { clearTimeout(to); r5(true, `duración ${Math.round(a.duration / 60)} min · ${Date.now() - t0} ms`); res(); };
+  a.onerror = () => { clearTimeout(to); r5(false, `código ${a.error && a.error.code} ${a.error && a.error.message || ""}`); res(); };
+  a.src = media(audioId); a.load(); });
+else r5(false, "no hay audio para probar");
+
+// 6. ruta alternativa (sin clave)
+const r6 = row("6. Cargar el audio por la ruta alternativa");
+if (audioId) await new Promise(res => { const a = new Audio(); const t0 = Date.now(); const to = setTimeout(() => { r6(false, "tardó más de 30 s"); res(); }, 30000);
+  a.preload = "metadata";
+  a.onloadedmetadata = () => { clearTimeout(to); r6(true, `duración ${Math.round(a.duration / 60)} min · ${Date.now() - t0} ms`); res(); };
+  a.onerror = () => { clearTimeout(to); r6(false, `código ${a.error && a.error.code} ${a.error && a.error.message || ""}`); res(); };
+  a.src = `https://drive.usercontent.google.com/download?id=${audioId}&export=download&confirm=t`; a.load(); });
+else r6(false, "no hay audio para probar");
+
+// 7. ruta que este aparato tiene guardada
+const r7 = row("7. Ruta que usa la app en este aparato");
+let si = 0; try { si = JSON.parse(localStorage.getItem("srcIdx") || "0"); } catch {}
+r7(true, si ? "ruta alternativa" : "ruta principal (API de Google)");
+
+const fin = document.createElement("p"); fin.textContent = "✔ Pruebas terminadas. Toma la captura."; out.appendChild(fin);
+})();
+</script>
+</body>
+</html>
