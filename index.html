@@ -172,7 +172,7 @@ input[type=range]::-moz-range-thumb{width:12px;height:12px;border-radius:50%;bac
 
 <header>
   <h1 id="appTitle">Conferencias</h1>
-  <button class="iconbtn" id="btnRefresh" title="Actualizar desde Drive" aria-label="Actualizar">
+  <button class="iconbtn" id="btnRefresh" title="Actualizar" aria-label="Actualizar">
     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
   </button>
 </header>
@@ -232,8 +232,6 @@ input[type=range]::-moz-range-thumb{width:12px;height:12px;border-radius:50%;bac
 "use strict";
 // ================= utilidades =================
 const $ = id => document.getElementById(id);
-const API = "https://www.googleapis.com/drive/v3";
-const FOLDER_MIME = "application/vnd.google-apps.folder";
 const AUDIO_RE = /\.(mp3|m4a|m4b|aac|ogg|oga|opus|wav|flac|webm)$/i;
 const IMG_RE = /\.(jpe?g|png|webp|gif)$/i;
 const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -258,41 +256,18 @@ const ICON_PLAY_BIG = '<svg width="30" height="30" viewBox="0 0 24 24" fill="cur
 const ICON_PAUSE_BIG = '<svg width="30" height="30" viewBox="0 0 24 24" fill="currentColor"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>';
 
 // ================= configuración =================
-function parseFolderId(s) {
-  s = (s || "").trim();
-  const m = s.match(/folders\/([\w-]+)/) || s.match(/[?&]id=([\w-]+)/);
-  return m ? m[1] : s;
-}
 const C = window.APP_CONFIG || {};
-const local = load("cfg", {});
 const cfg = {
   title: C.TITLE || "Mis Conferencias",
-  key: (C.API_KEY || local.key || "").trim(),
-  folder: parseFolderId(C.FOLDER_ID || local.folder || ""),
-  baked: !!(C.API_KEY && C.FOLDER_ID),
+  repo: String(C.GITHUB_REPO || "").trim().replace(/^https?:\/\/github\.com\//i, "").replace(/\/+$/, ""),
 };
 document.title = cfg.title;
 $("appTitle").textContent = cfg.title;
-
-// Dos rutas para descargar un archivo de Drive. Algunos celulares o redes bloquean la primera;
-// la app prueba la siguiente y recuerda en este aparato cuál funcionó.
-const SOURCES = [
-  id => `${API}/files/${id}?alt=media&supportsAllDrives=true&key=${encodeURIComponent(cfg.key)}`,
-  id => `https://drive.usercontent.google.com/download?id=${id}&export=download&confirm=t`,
-];
-let srcIdx = Math.min(Math.max(0, +load("srcIdx", 0) || 0), SOURCES.length - 1);
-const mediaUrl = (id, i = srcIdx) => SOURCES[i](id);
-const thumbUrl = (id, w = 600) => `https://drive.google.com/thumbnail?id=${id}&sz=w${w}`;
-// Si la miniatura de Drive falla, prueba con el archivo original; si también falla, deja el fondo pastel.
-window.coverFail = img => {
-  const n = +(img.dataset.f || 0);
-  if (n < SOURCES.length) { img.dataset.f = n + 1; img.src = mediaUrl(img.dataset.id, (srcIdx + n) % SOURCES.length); }
-  else img.remove();
-};
+const IS_IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 
 // ================= estado =================
-let library = load("library", null);           // {collections:[...], at, folder}
-if (library && library.folder !== cfg.folder) library = null; // cambiaron la carpeta en config.js
+let library = load("library", null);           // {collections:[...], at, repo}
+if (library && library.repo !== cfg.repo) library = null;   // cambiaron el repositorio en config.js
 let progress = load("progress", {});            // id -> {t, d, done, at}
 let durs = load("durs", {});                    // id -> duración en segundos
 const durOf = id => (progress[id] && progress[id].d) || durs[id] || 0;
@@ -300,111 +275,75 @@ let prefs = load("prefs", { speed: 1, last: null });
 let current = null, queue = [], qi = -1;
 let sleep = { mode: null, until: 0 };
 
-// ================= Drive =================
-async function apiError(r) {
-  let detail = "";
-  try { const j = await r.json(); detail = j.error && j.error.message || ""; } catch {}
-  const e = new Error(detail || `HTTP ${r.status}`); e.status = r.status; return e;
-}
-async function listChildren(folderId) {
-  const out = []; let pageToken = "";
-  do {
-    const p = new URLSearchParams({
-      q: `'${folderId}' in parents and trashed=false`,
-      key: cfg.key, pageSize: "1000", orderBy: "name_natural",
-      fields: "nextPageToken,files(id,name,mimeType,size)",
-      supportsAllDrives: "true", includeItemsFromAllDrives: "true",
-    });
-    if (pageToken) p.set("pageToken", pageToken);
-    const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 20000);
-    let r;
-    try { r = await fetch(`${API}/files?${p}`, { signal: ctl.signal }); }
-    catch (e) { throw new Error(e.name === "AbortError" ? "Drive tardó demasiado en responder" : e.message); }
-    finally { clearTimeout(to); }
-    if (!r.ok) throw await apiError(r);
-    const j = await r.json();
-    out.push(...(j.files || [])); pageToken = j.nextPageToken;
-  } while (pageToken);
-  return out;
-}
-async function scanFolder(id, name, path, depth, cols) {
-  const files = await listChildren(id);
-  const audio = files.filter(f => f.mimeType !== FOLDER_MIME && ((f.mimeType || "").startsWith("audio/") || AUDIO_RE.test(f.name)));
-  const imgs = files.filter(f => (f.mimeType || "").startsWith("image/") || IMG_RE.test(f.name));
-  const subs = files.filter(f => f.mimeType === FOLDER_MIME);
-  if (audio.length) {
-    const cover = imgs.find(i => /^(cover|portada|caratula|carátula|folder)\./i.test(i.name)) || imgs[0];
-    cols.push({
-      id, name, path, cover: cover ? cover.id : null,
-      tracks: audio.map(f => ({ id: f.id, name: cleanName(f.name), file: f.name, size: +f.size || 0, col: id })),
-    });
+// ================= GitHub =================
+// Cada "Release" del repositorio es una colección. Sus archivos de audio son las conferencias
+// y una imagen (cover.jpg) es la portada. GitHub permite 60 consultas por hora desde cada
+// conexión, así que la lista se guarda en el aparato y solo se pide de nuevo cada 15 minutos.
+const REFRESH_EVERY = 15 * 60 * 1000;
+async function ghFetch(url) {
+  const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 20000);
+  let r;
+  try { r = await fetch(url, { signal: ctl.signal, headers: { Accept: "application/vnd.github+json" } }); }
+  catch (e) { throw new Error(e.name === "AbortError" ? "GitHub tardó demasiado en responder" : e.message); }
+  finally { clearTimeout(to); }
+  if (!r.ok) {
+    let msg = ""; try { msg = (await r.json()).message || ""; } catch {}
+    const e = new Error(msg || `HTTP ${r.status}`); e.status = r.status;
+    e.limit = r.status === 403 || r.status === 429 ? r.headers.get("x-ratelimit-remaining") === "0" || /rate limit/i.test(msg) : false;
+    throw e;
   }
-  if (depth < 4) await Promise.all(subs.map(s => scanFolder(s.id, s.name, path ? `${path} / ${s.name}` : s.name, depth + 1, cols)));
+  return r.json();
 }
 async function refreshLibrary(silent) {
   if (!silent) renderLoading();
-  const cols = [];
-  await scanFolder(cfg.folder, "Sin carpeta", "", 0, cols);
-  // la raíz va al final con nombre amigable; el resto ordenado por nombre
-  cols.sort((a, b) => (a.id === cfg.folder) - (b.id === cfg.folder) || a.path.localeCompare(b.path, "es", { numeric: true }));
-  library = { collections: cols, at: Date.now(), folder: cfg.folder };
+  const releases = [];
+  for (let page = 1; page <= 10; page++) {
+    const batch = await ghFetch(`https://api.github.com/repos/${cfg.repo}/releases?per_page=100&page=${page}`);
+    releases.push(...batch);
+    if (batch.length < 100) break;
+  }
+  const cols = releases.filter(r => !r.draft).map(r => {
+    const assets = r.assets || [];
+    const audio = assets.filter(a => AUDIO_RE.test(a.name) || /^audio\//.test(a.content_type || ""));
+    const imgs = assets.filter(a => IMG_RE.test(a.name) || /^image\//.test(a.content_type || ""));
+    const cover = imgs.find(i => /^(cover|portada|caratula|carátula|folder)\./i.test(i.name)) || imgs[0];
+    const id = "r" + r.id;
+    return {
+      id, name: (r.name || r.tag_name || "").trim(), path: "",
+      cover: cover ? cover.browser_download_url : null,
+      tracks: audio
+        .sort((a, b) => a.name.localeCompare(b.name, "es", { numeric: true }))
+        .map(a => ({ id: "a" + a.id, name: cleanName(a.name), file: a.name, size: a.size || 0, url: a.browser_download_url, col: id })),
+    };
+  }).filter(c => c.tracks.length);
+  cols.sort((a, b) => a.name.localeCompare(b.name, "es", { numeric: true }));
+  library = { collections: cols, at: Date.now(), repo: cfg.repo };
   save("library", library);
 }
 
 // ================= duración sin reproducir =================
-// Lee solo los primeros bytes del MP3 para calcular cuánto dura.
-const BR1 = [0,32,40,48,56,64,80,96,112,128,160,192,224,256,320], BR2 = [0,8,16,24,32,40,48,56,64,80,96,112,128,144,160];
-const SR = { 3: [44100,48000,32000], 2: [22050,24000,16000], 0: [11025,12000,8000] };
-async function getBytes(id, a, b) {
-  const r = await fetch(mediaUrl(id), { headers: { Range: `bytes=${a}-${b}` } });
-  if (!r.ok && r.status !== 206) throw new Error(r.status);
-  return new Uint8Array(await r.arrayBuffer());
-}
-async function mp3Duration(t) {
-  let head = await getBytes(t.id, 0, 9), off = 0;
-  if (head[0] === 0x49 && head[1] === 0x44 && head[2] === 0x33) {
-    off = 10 + ((head[6] & 127) << 21 | (head[7] & 127) << 14 | (head[8] & 127) << 7 | (head[9] & 127)) + (head[5] & 0x10 ? 10 : 0);
-  }
-  const buf = await getBytes(t.id, off, off + 8191);
-  const u32 = i => (buf[i] << 24 | buf[i+1] << 16 | buf[i+2] << 8 | buf[i+3]) >>> 0;
-  for (let i = 0; i < buf.length - 200; i++) {
-    if (buf[i] !== 0xFF || (buf[i+1] & 0xE0) !== 0xE0) continue;
-    const ver = (buf[i+1] >> 3) & 3, layer = (buf[i+1] >> 1) & 3, bri = buf[i+2] >> 4, sri = (buf[i+2] >> 2) & 3;
-    if (ver === 1 || layer !== 1 || bri === 0 || bri === 15 || sri === 3) continue;
-    const mpeg1 = ver === 3, sr = SR[ver][sri], kbps = (mpeg1 ? BR1 : BR2)[bri], mono = (buf[i+3] >> 6) === 3;
-    const spf = mpeg1 ? 1152 : 576;
-    const x = i + 4 + (mpeg1 ? (mono ? 17 : 32) : (mono ? 9 : 17));
-    const tag = String.fromCharCode(buf[x], buf[x+1], buf[x+2], buf[x+3]);
-    if ((tag === "Xing" || tag === "Info") && (u32(x + 4) & 1)) return u32(x + 8) * spf / sr;
-    if (String.fromCharCode(buf[i+36], buf[i+37], buf[i+38], buf[i+39]) === "VBRI") return u32(i + 36 + 14) * spf / sr;
-    if (t.size) return (t.size - off - i) * 8 / (kbps * 1000);
-    return 0;
-  }
-  return 0;
-}
-function audioDuration(t) { // para formatos que no son MP3
+// El navegador lee solo el comienzo de cada audio para saber cuánto dura.
+// (iPhone no permite hacerlo sin reproducir: ahí la duración aparece después de escucharlo.)
+function audioDuration(t) {
   return new Promise(res => {
     const a = new Audio(); let done = false;
     const fin = () => { if (done) return; done = true; const d = isFinite(a.duration) ? a.duration : 0; a.removeAttribute("src"); a.load(); res(d); };
-    a.preload = "metadata"; a.onloadedmetadata = fin; a.onerror = fin; setTimeout(fin, 15000); a.src = mediaUrl(t.id);
+    a.preload = "metadata"; a.onloadedmetadata = fin; a.onerror = fin; setTimeout(fin, 20000); a.src = t.url;
   });
 }
 let probeQ = [], probing = 0, probeRender;
 function probeDurations() {
-  if (!library) return;
+  if (!library || IS_IOS) return;
   for (const c of library.collections) for (const t of c.tracks)
     if (!durOf(t.id) && !probeQ.includes(t)) probeQ.push(t);
   pumpProbe();
 }
 function pumpProbe() {
-  while (probing < 3 && probeQ.length) {
+  while (probing < 2 && probeQ.length) {
     const t = probeQ.shift(); probing++;
-    (/\.mp3$/i.test(t.file || "") || !t.file ? mp3Duration(t).catch(() => 0) : Promise.resolve(0))
-      .then(d => d || audioDuration(t))
-      .then(d => {
-        if (d > 0) { durs[t.id] = d; save("durs", durs); clearTimeout(probeRender); probeRender = setTimeout(rerenderSoft, 400); }
-      })
-      .finally(() => { probing--; pumpProbe(); });
+    audioDuration(t).then(d => {
+      if (d > 0) { durs[t.id] = d; save("durs", durs); clearTimeout(probeRender); probeRender = setTimeout(rerenderSoft, 400); }
+    }).finally(() => { probing--; pumpProbe(); });
   }
 }
 
@@ -415,7 +354,7 @@ function trackById(id) {
   for (const c of library.collections) { const t = c.tracks.find(t => t.id === id); if (t) return t; }
   return null;
 }
-const colLabel = c => c.id === cfg.folder ? "Sueltas" : c.name;
+const colLabel = c => c.name;
 
 // ================= portadas =================
 function coverHTML(col, cls = "") {
@@ -423,7 +362,7 @@ function coverHTML(col, cls = "") {
   const P = ["#c9b8f2", "#b5d6f6", "#f5cde2", "#f1e2a6", "#c6ecdd", "#d9c9f6", "#bfe0f4"];
   const h = hash(label), c1 = P[h % P.length], c2 = P[(h >> 3) % P.length] === c1 ? P[(h + 1) % P.length] : P[(h >> 3) % P.length];
   const ini = label.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join("").toUpperCase();
-  const img = col && col.cover ? `<img src="${thumbUrl(col.cover)}" data-id="${col.cover}" alt="" referrerpolicy="no-referrer" onerror="coverFail(this)">` : "";
+  const img = col && col.cover ? `<img src="${esc(col.cover)}" alt="" loading="lazy" onerror="this.remove()">` : "";
   return `<div class="cv ${cls}" style="background:radial-gradient(circle at 50% 35%,rgba(255,255,255,.85),transparent 55%),linear-gradient(135deg,${c1},${c2})">${esc(ini)}${img}</div>`;
 }
 function setCover(el, col) {
@@ -434,34 +373,21 @@ function setCover(el, col) {
 
 // ================= vistas =================
 const view = $("view");
-function renderLoading(msg = "Cargando tu biblioteca desde Drive…") {
+function renderLoading(msg = "Cargando tus conferencias…") {
   view.innerHTML = `<div class="spinner"></div><div class="msg">${esc(msg)}</div>`;
 }
 function renderError(e) {
-  let help = "";
-  if (e.status === 400 || /API key not valid/i.test(e.message)) help = "La clave de API no es válida. Revísala en config.js (debe empezar por <b>AIza</b>).";
-  else if (e.status === 403) help = "Google rechazó la petición. Revisa: <br>1) que activaste la <b>Google Drive API</b> en tu proyecto,<br>2) que la restricción de la clave incluye este sitio (" + esc(location.origin) + "/*),<br>3) que la carpeta está compartida como <b>“Cualquier persona con el enlace”</b>.";
-  else if (e.status === 404) help = "No se encontró la carpeta. Revisa el enlace/ID y que esté compartida como <b>“Cualquier persona con el enlace”</b>.";
-  else help = "No hay conexión o Drive no respondió. Inténtalo de nuevo.";
-  view.innerHTML = `<div class="msg err"><b>No se pudo leer tu Drive.</b><br>${help}<br><br><small style="opacity:.7">Detalle: ${esc(e.message)}</small></div>`;
+  let help;
+  if (e.limit) help = "GitHub limita las consultas desde una misma conexión (60 por hora). Espera unos minutos y toca ↻.";
+  else if (e.status === 404) help = "No encontré el repositorio <b>" + esc(cfg.repo) + "</b>. Revisa <b>GITHUB_REPO</b> en config.js y que el repositorio sea <b>público</b>.";
+  else help = "No hay conexión o GitHub no respondió. Inténtalo de nuevo.";
+  view.innerHTML = `<div class="msg err"><b>No se pudo cargar la biblioteca.</b><br>${help}<br><br><small style="opacity:.7">Detalle: ${esc(e.message)}</small></div>`;
 }
 function renderSetup() {
   $("searchBox").classList.add("hidden"); $("btnRefresh").classList.add("hidden");
-  view.innerHTML = `
-  <div class="setup">
-    <h2>Configura tu app</h2>
-    <p>Pega tu clave de API de Google y el enlace de tu carpeta de Drive. Las instrucciones están en el archivo <b>README</b>.
-    Para que otras personas la usen sin configurar nada, pon estos mismos datos en <b>config.js</b>.</p>
-    <label for="sKey">Clave de API de Google</label>
-    <input id="sKey" placeholder="AIza..." value="${esc(cfg.key)}">
-    <label for="sFolder">Enlace de la carpeta de Drive</label>
-    <input id="sFolder" placeholder="https://drive.google.com/drive/folders/..." value="${esc(cfg.folder)}">
-    <button class="go" id="sGo">Guardar y abrir</button>
-  </div>`;
-  $("sGo").onclick = () => {
-    save("cfg", { key: $("sKey").value.trim(), folder: parseFolderId($("sFolder").value) });
-    localStorage.removeItem("library"); location.reload();
-  };
+  view.innerHTML = `<div class="setup"><h2>Falta un dato</h2>
+    <p>Abre <b>config.js</b> en GitHub y escribe en <b>GITHUB_REPO</b> el nombre de tu repositorio, por ejemplo:</p>
+    <p><code>GITHUB_REPO: "honArevalo855/conferencias",</code></p></div>`;
 }
 
 function trackMeta(t) {
@@ -469,7 +395,7 @@ function trackMeta(t) {
   if (p && p.done) return `<span class="done">✓ Escuchada</span>${d ? `<span>${fmtLong(d)}</span>` : ""}`;
   if (p && d && p.t > 5) return `<span class="bar"><i style="width:${Math.min(100, p.t / d * 100)}%"></i></span><span>Quedan ${fmtLong(d - p.t)}</span>`;
   if (d) return `<span>${fmtLong(d)}</span>`;
-  return `<span>Calculando duración…</span>`;
+  return IS_IOS || !t.size ? "" : `<span>${(t.size / 1048576).toFixed(0)} MB</span>`;
 }
 function trackRow(t, i, showCol) {
   const c = colById(t.col);
@@ -491,7 +417,7 @@ function bindRows(list) {
 function renderHome() {
   $("searchBox").classList.remove("hidden");
   const cols = library.collections;
-  if (!cols.length) { view.innerHTML = `<div class="empty">No encontré audios en tu carpeta. Sube tus MP3 a Drive y pulsa ↻.</div>`; return; }
+  if (!cols.length) { view.innerHTML = `<div class="empty">Todavía no hay conferencias publicadas. Crea un Release en GitHub con tus MP3 y toca ↻.</div>`; return; }
   const inProg = Object.entries(progress)
     .filter(([id, p]) => !p.done && p.t > 5 && trackById(id))
     .sort((a, b) => b[1].at - a[1].at).slice(0, 12)
@@ -559,7 +485,7 @@ const rerenderSoft = () => { const y = scrollY; route(); scrollTo(0, y); };
 const audio = new Audio();
 audio.preload = "metadata";
 let pendingSeek = 0, lastSave = 0;
-let trySrc = srcIdx, tries = 0, wantPlay = false;
+let wantPlay = false;
 
 function playTrack(t, list) {
   queue = list.slice(); qi = queue.findIndex(x => x.id === t.id);
@@ -569,8 +495,8 @@ function loadTrack(t, autoplay) {
   current = t;
   const p = progress[t.id];
   pendingSeek = p && !p.done && p.t > 5 ? Math.max(0, p.t - 3) : 0;
-  trySrc = srcIdx; tries = 0; wantPlay = !!autoplay;
-  audio.src = mediaUrl(t.id, trySrc);
+  wantPlay = !!autoplay;
+  audio.src = t.url;
   audio.playbackRate = prefs.speed;
   prefs.last = { id: t.id, queue: queue.map(x => x.id) }; save("prefs", prefs);
   updateNowPlaying();
@@ -599,7 +525,6 @@ function saveProgress(force) {
 }
 
 audio.addEventListener("loadedmetadata", () => {
-  if (trySrc !== srcIdx) { srcIdx = trySrc; save("srcIdx", srcIdx); probeDurations(); }
   audio.playbackRate = prefs.speed;
   if (pendingSeek && pendingSeek < audio.duration - 5) audio.currentTime = pendingSeek;
   pendingSeek = 0;
@@ -617,28 +542,21 @@ audio.addEventListener("ended", () => {
   if (sleep.mode === "end") { clearSleep(); toast("Temporizador: fin del episodio"); syncPP(); rerenderSoft(); return; }
   next();
 });
-audio.addEventListener("error", async () => {
+let retried = false;
+audio.addEventListener("error", () => {
   if (!current || !audio.src) return;
-  // 1) probar la otra ruta de descarga, conservando el minuto
-  if (tries < SOURCES.length - 1) {
-    tries++; trySrc = (trySrc + 1) % SOURCES.length;
+  // un reintento automático por si fue un corte momentáneo de internet
+  if (!retried) {
+    retried = true;
     const p = progress[current.id];
     pendingSeek = audio.currentTime > 1 ? audio.currentTime : (p && !p.done && p.t > 5 ? Math.max(0, p.t - 3) : 0);
-    audio.src = mediaUrl(current.id, trySrc);
-    audio.playbackRate = prefs.speed;
-    if (wantPlay) audio.play().catch(() => {});
+    setTimeout(() => { audio.src = current.url; audio.playbackRate = prefs.speed; if (wantPlay) audio.play().catch(() => {}); }, 1500);
     return;
   }
-  // 2) ninguna ruta funcionó: preguntar a Google el motivo
   syncPP();
-  let why = "";
-  try {
-    const r = await fetch(mediaUrl(current.id, 0), { headers: { Range: "bytes=0-1" } });
-    if (!r.ok) { const j = await r.json().catch(() => ({})); why = `(${r.status}) ` + ((j.error && j.error.message) || ""); }
-    else why = "Google sí entrega el archivo, pero este aparato no lo puede reproducir.";
-  } catch (e) { why = "este celular o su red está bloqueando las descargas de Google (" + e.message + ")"; }
-  toast("No se pudo reproducir este audio. Motivo: " + why, 12000);
+  toast("No se pudo reproducir este audio. Revisa tu conexión a internet y vuelve a intentarlo.", 7000);
 });
+audio.addEventListener("playing", () => { retried = false; });
 document.addEventListener("visibilitychange", () => { if (document.hidden) saveProgress(true); });
 addEventListener("pagehide", () => saveProgress(true));
 
@@ -662,7 +580,7 @@ function updateNowPlaying() {
   $("full").style.setProperty("--tint", ["#e6ddfb","#dcebfb","#fbe3ef","#f8efcf","#def4ec"][hash(c ? colLabel(c) : "x") % 5]);
   syncPP(); syncTime(); syncDone();
   if ("mediaSession" in navigator) {
-    const art = c && c.cover ? [{ src: thumbUrl(c.cover, 512), sizes: "512x512" }] : [{ src: new URL("icon-512.png", location.href).href, sizes: "512x512", type: "image/png" }];
+    const art = c && c.cover ? [{ src: c.cover, sizes: "512x512" }] : [{ src: new URL("icon-512.png", location.href).href, sizes: "512x512", type: "image/png" }];
     navigator.mediaSession.metadata = new MediaMetadata({ title: current.name, artist: c ? colLabel(c) : "", album: cfg.title, artwork: art });
   }
 }
@@ -759,18 +677,23 @@ addEventListener("keydown", e => {
 let qT; $("q").addEventListener("input", () => { clearTimeout(qT); qT = setTimeout(route, 150); });
 addEventListener("hashchange", () => { route(); scrollTo(0, 0); });
 $("btnRefresh").onclick = async () => {
+  const before = library;
   try { await refreshLibrary(false); toast("Biblioteca actualizada"); route(); probeDurations(); }
-  catch (e) { renderError(e); }
+  catch (e) {
+    if (before) { library = before; route(); toast(e.limit ? "GitHub pide esperar unos minutos antes de actualizar otra vez." : "No se pudo actualizar. Sigues viendo la última lista guardada.", 5000); }
+    else renderError(e);
+  }
 };
 
 // ================= arranque =================
 async function start() {
   setSpeed(prefs.speed || 1);
-  if (!cfg.key || !cfg.folder) { renderSetup(); return; }
+  if (!/^[\w.-]+\/[\w.-]+$/.test(cfg.repo)) { renderSetup(); return; }
   if (library) {
     route(); restoreLast(); probeDurations();
-    // actualiza en segundo plano
-    refreshLibrary(true).then(() => { rerenderSoft(); probeDurations(); }).catch(() => {});
+    // actualiza en segundo plano si la lista guardada tiene más de 15 minutos
+    if (Date.now() - (library.at || 0) > REFRESH_EVERY)
+      refreshLibrary(true).then(() => { rerenderSoft(); probeDurations(); }).catch(() => {});
   } else {
     try { await refreshLibrary(false); route(); restoreLast(); probeDurations(); }
     catch (e) { renderError(e); }
