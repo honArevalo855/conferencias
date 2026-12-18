@@ -6,9 +6,9 @@ window.APP_CONFIG = {
   TITLE: "Mis Conferencias",
 
   // Tu clave de API de Google (ver README, paso 2). Empieza por "AIza..."
-  API_KEY: "",
+  API_KEY: "AIzaSyAcyrqsmM9ENAh0ieH4JmPdmmLNzPlNlDc",
 
   // El enlace o el ID de tu carpeta principal de Drive (ver README, paso 1)
   // Ejemplo: "https://drive.google.com/drive/folders/1AbCdEfGhIjKlMnOpQrStUvWxYz"
-  FOLDER_ID: "",
+  FOLDER_ID: "https://drive.google.com/drive/folders/13OHmjAsqWy1QWLfDzmunjYZ7TgZigGxs?usp=sharing",
 };
