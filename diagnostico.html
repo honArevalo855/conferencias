@@ -18,11 +18,12 @@ p{color:#6f76b4;margin:0 0 14px}
 <h1>Diagnóstico de la app</h1>
 <p>Espera a que terminen todas las pruebas y toma una captura de pantalla.</p>
 <div id="out"></div>
-<script src="config.js"></script>
+<script src="config.js?v=6"></script>
 <script>
 (async () => {
 const C = window.APP_CONFIG || {};
-const repo = String(new URLSearchParams(location.search).get("repo") || C.GITHUB_REPO || "").trim();
+let repo = String(new URLSearchParams(location.search).get("repo") || C.GITHUB_REPO || "").trim();
+if (!repo && location.hostname.endsWith(".github.io")) repo = `${location.hostname.split(".")[0]}/${location.pathname.split("/")[1]}`;
 const out = document.getElementById("out");
 function row(title) {
   const d = document.createElement("div"); d.className = "t";

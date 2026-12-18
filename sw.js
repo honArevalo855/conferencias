@@ -1,6 +1,6 @@
 // Guarda la "cáscara" de la app para que abra rápido. Los audios NO se guardan aquí.
-const VERSION = "v5";
-const SHELL = ["./", "./index.html", "./config.js", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png"];
+const VERSION = "v6";
+const SHELL = ["./", "./index.html", "./config.js?v=6", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png"];
 
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -10,10 +10,10 @@ self.addEventListener("activate", e => {
 });
 self.addEventListener("fetch", e => {
   const url = new URL(e.request.url);
-  if (e.request.method !== "GET" || url.origin !== location.origin) return; // Drive va directo
+  if (e.request.method !== "GET" || url.origin !== location.origin) return; // GitHub va directo
   // Primero la red (para ver siempre la última versión); si no hay red, lo guardado.
   e.respondWith(
-    fetch(e.request).then(r => {
+    fetch(e.request, { cache: "no-cache" }).then(r => {   // siempre pregunta si hay versión nueva
       const copy = r.clone();
       caches.open(VERSION).then(c => c.put(e.request, copy));
       return r;
