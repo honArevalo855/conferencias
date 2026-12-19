@@ -6,5 +6,5 @@ window.APP_CONFIG = {
   TITLE: "Conferencias",
 
   // Tu usuario de GitHub / nombre del repositorio donde están los Releases con los MP3
-  GITHUB_REPO: "honArevalo855/conferencias",
+  GITHUB_REPO: "tslconferencia/tslconferencia.github.io",
 };
