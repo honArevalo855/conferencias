@@ -161,6 +161,8 @@ h3.sub{font-family:var(--sans);font-weight:500;font-size:13px;letter-spacing:.04
 .lyr-foot .bigplay{margin:0}
 .lyr-foot .bigplay.big{height:56px;padding:0 40px;font-size:17px}
 .lyr-saving{color:var(--ink2)}
+.lyr-for{text-align:center;margin:6px 0 2px;color:var(--ink);font-size:15px}
+.lyr-for b{font-weight:500;color:#6b56c4}
 .lyr-lines.sync{padding:12vh 0 30vh}
 .msg.err{color:var(--ink);text-align:left;background:rgba(255,255,255,.8);border:1px solid #f1dbe6;border-radius:16px;padding:20px;line-height:1.6}
 .spinner{width:32px;height:32px;border:2px solid var(--line);border-top-color:var(--violet);border-radius:50%;animation:spin 1s linear infinite;margin:60px auto 12px}
@@ -310,7 +312,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
 
 <div id="toast"></div>
 
-<script src="config.js?v=13"></script>
+<script src="config.js?v=15"></script>
 <script>
 (() => {
 "use strict";
@@ -750,6 +752,7 @@ audio.addEventListener("ended", () => {
     progress[current.id] = p; save("progress", progress);
   }
   if (sleep.mode === "end") { clearSleep(); toast("Temporizador: fin del episodio"); syncPP(); rerenderSoft(); return; }
+  if (lyr.open && lyr.mode !== "view") { syncPP(); return; }   // editando la letra: se queda en esta canción
   next();
 });
 let retried = false;
@@ -812,7 +815,12 @@ function syncTime() {
 }
 function syncFav() {
   const m = !!(current && current.music);
-  $("bFav").classList.toggle("hidden", !m); $("bAdd").classList.toggle("hidden", !m); $("bLyr").classList.toggle("hidden", !m);
+  $("bFav").classList.toggle("hidden", !m); $("bAdd").classList.toggle("hidden", !m);
+  $("bLyr").classList.toggle("hidden", !m || !(isAdmin() || lyrHas[current.id]));
+  if (m && !isAdmin() && lyrHas[current.id] === undefined) {
+    const t = current; lyrHas[t.id] = false;
+    loadLyrics(t).then(x => { lyrHas[t.id] = !!(x && x.trim()); if (current === t) syncFav(); else delete lyrHas[t.id]; });
+  }
   if (!m) return;
   const on = isFav(current.id);
   $("bFav").classList.toggle("on", on);
@@ -902,18 +910,23 @@ function askText(title, placeholder, initial, cb) {
 // Se guardan en el repositorio, carpeta letras/, con el mismo nombre del archivo de audio y extensión .lrc
 // (formato karaoke: "[01:23.45]línea"; sin tiempos se muestra como letra simple).
 const lyrBase = t => (t.file || t.name).replace(/\.[^.]+$/, "");
-const lyrMem = {};
+const lyrMem = {}, lyrHas = {};
 async function loadLyrics(t) {
   const b = lyrBase(t);
   const local = load("lyr:" + b, null);                       // recién guardada en este aparato
   if (local && Date.now() - local.at < 20 * 60 * 1000) return local.text;
-  if (lyrMem[b] !== undefined) return lyrMem[b];
+  const m = lyrMem[b];
+  if (m && (m.text || Date.now() - m.at < 30000)) return m.text;
   try {
-    const r = await fetch(`letras/${encodeURIComponent(b)}.lrc`, { cache: "no-cache" });
-    if (r.ok) { lyrMem[b] = await r.text(); return lyrMem[b]; }
+    const r = await fetch(`letras/${encodeURIComponent(b)}.lrc?v=${Math.floor(Date.now() / 30000)}`, { cache: "no-cache" });
+    if (r.ok) { const text = await r.text(); lyrMem[b] = { text, at: Date.now() }; return text; }
   } catch {}
-  return (lyrMem[b] = local ? local.text : null);
+  const text = local ? local.text : null;
+  lyrMem[b] = { text, at: Date.now() };
+  return text;
 }
+// Solo quien tiene la llave de GitHub en su aparato puede agregar o editar letras
+const isAdmin = () => !!load("ghToken", "");
 function parseLyrics(txt) {
   const timed = [], plain = [];
   for (const raw of String(txt || "").split(/\r?\n/)) {
@@ -944,15 +957,15 @@ function showLyrics(txt) {
   lyr.mode = "view"; $("lyrFoot").classList.add("hidden");
   if (!txt || !txt.trim()) {
     $("lyrEdit").classList.add("hidden");
-    $("lyrBody").innerHTML = `<div class="lyr-msg"><p>Esta canción todavía no tiene letra.</p><button class="bigplay" id="lyrAdd">Agregar letra</button></div>`;
-    $("lyrAdd").onclick = () => startEditor("");
+    $("lyrBody").innerHTML = `<div class="lyr-msg"><p>Esta canción todavía no tiene letra.</p>${isAdmin() ? `<button class="bigplay" id="lyrAdd">Agregar letra</button>` : ""}</div>`;
+    if ($("lyrAdd")) $("lyrAdd").onclick = () => startEditor("");
     return;
   }
   lyr.data = parseLyrics(txt); lyr.idx = -1;
-  $("lyrEdit").classList.remove("hidden");
+  $("lyrEdit").classList.toggle("hidden", !isAdmin());
   $("lyrBody").innerHTML = `<div class="lyr-lines${lyr.data.synced ? " synced" : ""}">` +
     lyr.data.lines.map((l, i) => l.text.trim() ? `<p data-i="${i}">${esc(l.text)}</p>` : `<p class="gap"></p>`).join("") + `</div>` +
-    (lyr.data.synced ? "" : `<div class="lyr-note">Letra sin sincronizar · toca <b>Editar</b> para hacerla tipo karaoke</div>`);
+    (lyr.data.synced || !isAdmin() ? "" : `<div class="lyr-note">Letra sin sincronizar · toca <b>Editar</b> para hacerla tipo karaoke</div>`);
   if (lyr.data.synced) {
     $("lyrBody").querySelectorAll("p[data-i]").forEach(p => p.onclick = () => { audio.currentTime = lyr.data.lines[p.dataset.i].t + 0.05; if (audio.paused) togglePlay(); });
     syncLyrics(true);
@@ -979,16 +992,19 @@ function closeLyrics(fromPop) {
 function startEditor(initial) {
   lyr.mode = "edit"; $("lyrEdit").classList.add("hidden");
   const plain = initial ? parseLyrics(initial).lines.map(l => l.text).join("\n") : "";
-  $("lyrBody").innerHTML = `<div class="lyr-ed"><p class="lyr-help">Pega aquí la letra, una línea por renglón. Deja un renglón vacío entre estrofas.</p>
+  $("lyrBody").innerHTML = `<div class="lyr-ed"><p class="lyr-for">Letra para: <b>${esc(lyr.track.name)}</b></p><p class="lyr-help">Pega aquí la letra, una línea por renglón. Deja un renglón vacío entre estrofas.</p>
     <textarea id="lyrTxt" placeholder="Pega la letra aquí…">${esc(plain)}</textarea></div>`;
   $("lyrFoot").classList.remove("hidden");
-  $("lyrFoot").innerHTML = `<button class="pill" id="lyrCancel">Cancelar</button><button class="pill" id="lyrSavePlain">Guardar sin sincronizar</button><button class="bigplay" id="lyrSync">Sincronizar ▶</button>`;
+  $("lyrFoot").innerHTML = `<button class="pill" id="lyrCancel">Cancelar</button>${initial ? `<button class="pill" id="lyrDel">Eliminar letra</button>` : ""}<button class="pill" id="lyrSavePlain">Guardar sin sincronizar</button><button class="bigplay" id="lyrSync">Sincronizar ▶</button>`;
+  if ($("lyrDel")) $("lyrDel").onclick = () => sheet(`¿Eliminar la letra de “${lyr.track.name}”?`, [
+    { label: "Sí, eliminar la letra", fn: deleteLyrics }, { label: "Cancelar", fn: () => {} }]);
   $("lyrCancel").onclick = () => openLyricsAgain();
   $("lyrSavePlain").onclick = () => { const v = $("lyrTxt").value.trim(); if (v) saveLyrics(v); };
   $("lyrSync").onclick = () => { const v = $("lyrTxt").value; const lines = v.split(/\r?\n/).map(x => x.trim()); if (lines.some(Boolean)) startSync(lines); };
 }
 async function openLyricsSwap() {
   lyr.track = current; lyr.data = null; lyr.idx = -1;
+  toast(`Ahora suena: ${current.name}`, 2500);
   $("lyrT").textContent = current.name; const c = colById(current.col); $("lyrS").textContent = c ? colLabel(c) : "";
   $("lyrBody").innerHTML = `<div class="lyr-msg">Cargando letra…</div>`;
   showLyrics(await loadLyrics(current));
@@ -996,6 +1012,7 @@ async function openLyricsSwap() {
 async function openLyricsAgain() { const t = await loadLyrics(lyr.track); showLyrics(t); }
 function startSync(lines) {
   lyr.mode = "sync";
+  if (current !== lyr.track) toast(`Volviendo a “${lyr.track.name}” para sincronizar`, 3500);
   const sung = lines.map((text, i) => ({ text, i })).filter(l => l.text);
   const times = [];
   const render = () => {
@@ -1016,23 +1033,42 @@ function startSync(lines) {
       saveLyrics(out.join("\n").replace(/\n{2,}/g, "\n\n"));
     };
   };
+  if (current !== lyr.track) { queue = colById(lyr.track.col).tracks.slice(); qi = queue.indexOf(lyr.track); loadTrack(lyr.track, true); }
   audio.currentTime = 0; if (audio.paused) togglePlay();
   render();
 }
 async function saveLyrics(text) {
   const t = lyr.track, b = lyrBase(t);
-  save("lyr:" + b, { text, at: Date.now() }); lyrMem[b] = text;
+  save("lyr:" + b, { text, at: Date.now() }); lyrMem[b] = { text, at: Date.now() };
   const tok = load("ghToken", "");
   if (!tok) { showLyrics(text); askToken(() => saveLyrics(text)); return; }
   $("lyrFoot").innerHTML = `<span class="lyr-saving">Guardando en GitHub…</span>`;
   try {
     await ghPut(`letras/${b}.lrc`, text, `Letra: ${t.name}`);
-    toast("Letra guardada ✓ En un minuto la verá tu familia", 4000);
+    toast("Letra guardada ✓ En uno o dos minutos la verá tu familia", 4500);
     showLyrics(text);
   } catch (e) {
     if (e.status === 401 || e.status === 403 || e.status === 404) { save("ghToken", ""); toast("La llave de GitHub no funcionó. Vuelve a ponerla.", 5000); showLyrics(text); askToken(() => saveLyrics(text)); }
     else { toast("No se pudo guardar en GitHub (" + e.message + "). La letra quedó guardada en este aparato.", 6000); showLyrics(text); }
   }
+}
+async function deleteLyrics() {
+  const t = lyr.track, b = lyrBase(t);
+  $("lyrFoot").innerHTML = `<span class="lyr-saving">Eliminando…</span>`;
+  try {
+    const tok = load("ghToken", "");
+    const url = `https://api.github.com/repos/${cfg.repo}/contents/letras/${encodeURIComponent(b)}.lrc`;
+    const H = { Authorization: `Bearer ${tok}`, Accept: "application/vnd.github+json" };
+    const g = await fetch(url, { headers: H, cache: "no-store" });
+    if (g.ok) {
+      const { sha } = await g.json();
+      const r = await fetch(url, { method: "DELETE", headers: { ...H, "Content-Type": "application/json" }, body: JSON.stringify({ message: `Quitar letra: ${t.name}`, sha }) });
+      if (!r.ok) throw new Error("HTTP " + r.status);
+    }
+    localStorage.removeItem("lyr:" + b); lyrMem[b] = { text: null, at: Date.now() }; delete lyrHas[t.id];
+    toast("Letra eliminada");
+    showLyrics(null);
+  } catch (e) { toast("No se pudo eliminar (" + e.message + ")", 5000); showLyrics(await loadLyrics(t)); }
 }
 async function ghPut(path, text, message) {
   const tok = load("ghToken", "");
@@ -1119,6 +1155,7 @@ function restoreLast() {
   loadTrack(t, false);
 }
 
+if (/[?&]admin\b/.test(location.search)) setTimeout(() => askToken(() => toast("Este aparato ya puede agregar y editar letras")), 600);
 if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
 start();
 })();
