@@ -133,6 +133,35 @@ h3.sub{font-family:var(--sans);font-weight:500;font-size:13px;letter-spacing:.04
 .sinput:focus{border-color:#cfc6ef;box-shadow:0 0 0 4px rgba(157,139,224,.12)}
 .srow{display:flex;justify-content:flex-end;gap:10px;align-items:center}
 .srow .bigplay{margin:0;padding:0 24px}
+.sheet-p{color:var(--ink2);font-size:14.5px;margin:0 0 10px}
+.sheet-p a{color:#6b56c4;font-weight:500}
+#lyr{position:fixed;inset:0;z-index:25;display:flex;flex-direction:column;
+  background:radial-gradient(700px 500px at 50% 0%, var(--tint,var(--lav)), transparent 70%), var(--bg);
+  transform:translateY(100%);transition:transform .35s cubic-bezier(.2,.8,.2,1)}
+#lyr.open{transform:none}
+.lyr-top{display:flex;align-items:center;gap:10px;padding:calc(10px + env(safe-area-inset-top,0px)) 16px 8px;max-width:720px;width:100%;margin:0 auto}
+.lyr-h{flex:1;text-align:center}
+.lyr-h b{display:block;font-weight:500;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lyr-h small{display:block;color:var(--ink2);font-size:12.5px}
+.lyr-body{flex:1;overflow-y:auto;padding:10px 26px 40px;max-width:720px;width:100%;margin:0 auto;-webkit-mask-image:linear-gradient(transparent,#000 6%,#000 88%,transparent);mask-image:linear-gradient(transparent,#000 6%,#000 88%,transparent)}
+.lyr-lines{padding:24vh 0 30vh}
+.lyr-lines p{font-family:var(--serif);font-size:24px;line-height:1.35;margin:0 0 14px;color:var(--ink)}
+.lyr-lines p.gap{height:10px;margin:0}
+.lyr-lines.synced p,.lyr-lines.sync p{color:#b9bbd9;transition:color .35s,transform .35s;transform-origin:left center;cursor:pointer}
+.lyr-lines.synced p.past,.lyr-lines.sync p.past{color:#8f93bd}
+.lyr-lines.synced p.on,.lyr-lines.sync p.on{color:var(--ink);transform:scale(1.03)}
+.lyr-lines:not(.synced):not(.sync){padding-top:4vh}
+.lyr-msg{text-align:center;color:var(--ink2);padding:22vh 0 0}
+.lyr-msg .bigplay{margin-top:18px}
+.lyr-note{text-align:center;color:var(--ink2);font-size:13px;margin-top:10px}
+.lyr-help{color:var(--ink2);font-size:14px;text-align:center;margin:8px 0}
+.lyr-ed textarea{width:100%;min-height:46vh;border:1px solid var(--line);border-radius:16px;padding:16px;font:16px/1.6 var(--sans);color:var(--ink);background:rgba(255,255,255,.85);outline:none;resize:vertical}
+.lyr-ed textarea:focus{border-color:#cfc6ef;box-shadow:0 0 0 4px rgba(157,139,224,.12)}
+.lyr-foot{display:flex;gap:10px;justify-content:center;align-items:center;flex-wrap:wrap;padding:12px 16px calc(16px + var(--safe-b));max-width:720px;width:100%;margin:0 auto}
+.lyr-foot .bigplay{margin:0}
+.lyr-foot .bigplay.big{height:56px;padding:0 40px;font-size:17px}
+.lyr-saving{color:var(--ink2)}
+.lyr-lines.sync{padding:12vh 0 30vh}
 .msg.err{color:var(--ink);text-align:left;background:rgba(255,255,255,.8);border:1px solid #f1dbe6;border-radius:16px;padding:20px;line-height:1.6}
 .spinner{width:32px;height:32px;border:2px solid var(--line);border-top-color:var(--violet);border-radius:50%;animation:spin 1s linear infinite;margin:60px auto 12px}
 @keyframes spin{to{transform:rotate(360deg)}}
@@ -263,13 +292,25 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
       <button class="pill" id="bDone">✓ Escuchada</button>
       <button class="pill heartp" id="bFav" aria-label="Favorito"></button>
       <button class="pill" id="bAdd">＋ Playlist</button>
+      <button class="pill" id="bLyr"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 6h16M4 11h16M4 16h10"/></svg>Letra</button>
     </div>
   </div>
 </div>
 
+<!-- letra -->
+<div id="lyr" class="hidden" aria-hidden="true">
+  <div class="lyr-top">
+    <button class="iconbtn" id="lyrClose" aria-label="Cerrar letra"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg></button>
+    <div class="lyr-h"><b id="lyrT"></b><small id="lyrS"></small></div>
+    <button class="pill hidden" id="lyrEdit">Editar</button>
+  </div>
+  <div class="lyr-body" id="lyrBody"></div>
+  <div class="lyr-foot hidden" id="lyrFoot"></div>
+</div>
+
 <div id="toast"></div>
 
-<script src="config.js?v=12"></script>
+<script src="config.js?v=13"></script>
 <script>
 (() => {
 "use strict";
@@ -700,7 +741,7 @@ audio.addEventListener("loadedmetadata", () => {
 audio.addEventListener("play", () => { audio.playbackRate = rate(); syncPP(); setMediaState(); });
 audio.addEventListener("pause", () => { syncPP(); saveProgress(true); setMediaState(); });
 audio.addEventListener("timeupdate", () => {
-  syncTime(); saveProgress(false);
+  syncTime(); saveProgress(false); syncLyrics(false);
   if (sleep.mode === "time" && Date.now() >= sleep.until) { clearSleep(); wantPlay = false; fadeOutPause(); }
 });
 audio.addEventListener("ended", () => {
@@ -740,6 +781,7 @@ function fadeOutPause() {
 // ----- UI del reproductor -----
 function updateNowPlaying() {
   if (!current) return;
+  if (lyr.open && lyr.mode === "view" && lyr.track !== current) setTimeout(() => { if (current && current.music) openLyricsSwap(); else closeLyrics(false); }, 0);
   const c = colById(current.col);
   $("mini").classList.remove("hidden");
   $("miniT").textContent = current.name; $("miniS").textContent = c ? colLabel(c) : "";
@@ -770,7 +812,7 @@ function syncTime() {
 }
 function syncFav() {
   const m = !!(current && current.music);
-  $("bFav").classList.toggle("hidden", !m); $("bAdd").classList.toggle("hidden", !m);
+  $("bFav").classList.toggle("hidden", !m); $("bAdd").classList.toggle("hidden", !m); $("bLyr").classList.toggle("hidden", !m);
   if (!m) return;
   const on = isFav(current.id);
   $("bFav").classList.toggle("on", on);
@@ -804,7 +846,7 @@ $("bPrev").onclick = prev; $("bNext").onclick = next;
 $("fullClose").onclick = closeFull;
 function openFull() { $("full").classList.add("open"); $("full").setAttribute("aria-hidden", "false"); history.pushState({ full: 1 }, ""); }
 function closeFull() { if ($("full").classList.contains("open")) { $("full").classList.remove("open"); $("full").setAttribute("aria-hidden", "true"); if (history.state && history.state.full) history.back(); } }
-addEventListener("popstate", () => { $("full").classList.remove("open"); });
+addEventListener("popstate", () => { if (ignorePop) { ignorePop = false; return; } if (lyr.open) { closeLyrics(true); return; } $("full").classList.remove("open"); });
 
 const seek = $("seek");
 seek.addEventListener("input", () => {
@@ -830,6 +872,11 @@ $("bSleep").onclick = () => sheet("Pausar automáticamente en…", [
 ]);
 
 $("bFav").onclick = () => current && toggleFav(current);
+$("bLyr").onclick = openLyrics;
+$("lyrClose").onclick = () => closeLyrics(false);
+$("lyrEdit").onclick = async () => startEditor(await loadLyrics(lyr.track));
+$("lyrBody").addEventListener("scroll", () => { if (lyr.mode === "view") lyr.lastUser = Date.now(); }, { passive: true });
+$("lyrBody").addEventListener("touchmove", () => { lyr.lastUser = Date.now(); }, { passive: true });
 $("bAdd").onclick = () => {
   if (current) trackMenu(current, null);
 };
@@ -851,6 +898,176 @@ function askText(title, placeholder, initial, cb) {
   document.body.appendChild(bg);
   setTimeout(() => bg.querySelector("input").focus(), 50);
 }
+// ================= letras =================
+// Se guardan en el repositorio, carpeta letras/, con el mismo nombre del archivo de audio y extensión .lrc
+// (formato karaoke: "[01:23.45]línea"; sin tiempos se muestra como letra simple).
+const lyrBase = t => (t.file || t.name).replace(/\.[^.]+$/, "");
+const lyrMem = {};
+async function loadLyrics(t) {
+  const b = lyrBase(t);
+  const local = load("lyr:" + b, null);                       // recién guardada en este aparato
+  if (local && Date.now() - local.at < 20 * 60 * 1000) return local.text;
+  if (lyrMem[b] !== undefined) return lyrMem[b];
+  try {
+    const r = await fetch(`letras/${encodeURIComponent(b)}.lrc`, { cache: "no-cache" });
+    if (r.ok) { lyrMem[b] = await r.text(); return lyrMem[b]; }
+  } catch {}
+  return (lyrMem[b] = local ? local.text : null);
+}
+function parseLyrics(txt) {
+  const timed = [], plain = [];
+  for (const raw of String(txt || "").split(/\r?\n/)) {
+    const m = raw.match(/^((?:\[\d+:\d+(?:[.:]\d+)?\])+)(.*)$/);
+    if (m) for (const x of m[1].matchAll(/\[(\d+):(\d+(?:[.:]\d+)?)\]/g)) timed.push({ t: +x[1] * 60 + parseFloat(x[2].replace(":", ".")), text: m[2].trim() });
+    else if (!/^\[[a-z]+:.*\]$/i.test(raw.trim())) plain.push({ t: null, text: raw });
+  }
+  return timed.length ? { synced: true, lines: timed.sort((a, b) => a.t - b.t) } : { synced: false, lines: plain };
+}
+const lrcTime = s => { const m = Math.floor(s / 60), x = (s % 60).toFixed(2).padStart(5, "0"); return `[${String(m).padStart(2, "0")}:${x}]`; };
+
+let ignorePop = false;
+let lyr = { open: false, track: null, data: null, idx: -1, mode: "view", lastUser: 0 };
+async function openLyrics() {
+  if (!current) return;
+  lyr = { open: true, track: current, data: null, idx: -1, mode: "view", lastUser: 0 };
+  $("lyrT").textContent = current.name;
+  const c = colById(current.col); $("lyrS").textContent = c ? colLabel(c) : "";
+  $("lyr").classList.remove("hidden"); $("lyr").setAttribute("aria-hidden", "false");
+  requestAnimationFrame(() => $("lyr").classList.add("open"));
+  history.pushState({ lyr: 1 }, "");
+  $("lyrBody").innerHTML = `<div class="lyr-msg">Cargando letra…</div>`; $("lyrFoot").classList.add("hidden"); $("lyrEdit").classList.add("hidden");
+  const txt = await loadLyrics(current);
+  if (!lyr.open || lyr.track !== current) return;
+  showLyrics(txt);
+}
+function showLyrics(txt) {
+  lyr.mode = "view"; $("lyrFoot").classList.add("hidden");
+  if (!txt || !txt.trim()) {
+    $("lyrEdit").classList.add("hidden");
+    $("lyrBody").innerHTML = `<div class="lyr-msg"><p>Esta canción todavía no tiene letra.</p><button class="bigplay" id="lyrAdd">Agregar letra</button></div>`;
+    $("lyrAdd").onclick = () => startEditor("");
+    return;
+  }
+  lyr.data = parseLyrics(txt); lyr.idx = -1;
+  $("lyrEdit").classList.remove("hidden");
+  $("lyrBody").innerHTML = `<div class="lyr-lines${lyr.data.synced ? " synced" : ""}">` +
+    lyr.data.lines.map((l, i) => l.text.trim() ? `<p data-i="${i}">${esc(l.text)}</p>` : `<p class="gap"></p>`).join("") + `</div>` +
+    (lyr.data.synced ? "" : `<div class="lyr-note">Letra sin sincronizar · toca <b>Editar</b> para hacerla tipo karaoke</div>`);
+  if (lyr.data.synced) {
+    $("lyrBody").querySelectorAll("p[data-i]").forEach(p => p.onclick = () => { audio.currentTime = lyr.data.lines[p.dataset.i].t + 0.05; if (audio.paused) togglePlay(); });
+    syncLyrics(true);
+  }
+}
+function syncLyrics(force) {
+  if (!lyr.open || lyr.mode !== "view" || !lyr.data || !lyr.data.synced || lyr.track !== current) return;
+  const t = audio.currentTime + 0.15, L = lyr.data.lines;
+  let i = -1; for (let k = 0; k < L.length && L[k].t <= t; k++) i = k;
+  if (i === lyr.idx && !force) return;
+  lyr.idx = i;
+  $("lyrBody").querySelectorAll("p[data-i]").forEach(p => { const k = +p.dataset.i; p.classList.toggle("on", k === i); p.classList.toggle("past", k < i); });
+  const el = $("lyrBody").querySelector(`p[data-i="${i}"]`);
+  if (el && Date.now() - lyr.lastUser > 3500) el.scrollIntoView({ block: "center", behavior: force ? "auto" : "smooth" });
+}
+function closeLyrics(fromPop) {
+  if (!lyr.open) return;
+  lyr.open = false; $("lyr").classList.remove("open"); $("lyr").setAttribute("aria-hidden", "true");
+  setTimeout(() => $("lyr").classList.add("hidden"), 300);
+  if (!fromPop && history.state && history.state.lyr) { ignorePop = true; history.back(); }
+}
+
+// ---- editor: pegar letra y sincronizar ----
+function startEditor(initial) {
+  lyr.mode = "edit"; $("lyrEdit").classList.add("hidden");
+  const plain = initial ? parseLyrics(initial).lines.map(l => l.text).join("\n") : "";
+  $("lyrBody").innerHTML = `<div class="lyr-ed"><p class="lyr-help">Pega aquí la letra, una línea por renglón. Deja un renglón vacío entre estrofas.</p>
+    <textarea id="lyrTxt" placeholder="Pega la letra aquí…">${esc(plain)}</textarea></div>`;
+  $("lyrFoot").classList.remove("hidden");
+  $("lyrFoot").innerHTML = `<button class="pill" id="lyrCancel">Cancelar</button><button class="pill" id="lyrSavePlain">Guardar sin sincronizar</button><button class="bigplay" id="lyrSync">Sincronizar ▶</button>`;
+  $("lyrCancel").onclick = () => openLyricsAgain();
+  $("lyrSavePlain").onclick = () => { const v = $("lyrTxt").value.trim(); if (v) saveLyrics(v); };
+  $("lyrSync").onclick = () => { const v = $("lyrTxt").value; const lines = v.split(/\r?\n/).map(x => x.trim()); if (lines.some(Boolean)) startSync(lines); };
+}
+async function openLyricsSwap() {
+  lyr.track = current; lyr.data = null; lyr.idx = -1;
+  $("lyrT").textContent = current.name; const c = colById(current.col); $("lyrS").textContent = c ? colLabel(c) : "";
+  $("lyrBody").innerHTML = `<div class="lyr-msg">Cargando letra…</div>`;
+  showLyrics(await loadLyrics(current));
+}
+async function openLyricsAgain() { const t = await loadLyrics(lyr.track); showLyrics(t); }
+function startSync(lines) {
+  lyr.mode = "sync";
+  const sung = lines.map((text, i) => ({ text, i })).filter(l => l.text);
+  const times = [];
+  const render = () => {
+    const k = times.length;
+    $("lyrBody").innerHTML = `<p class="lyr-help">${k < sung.length ? "Toca <b>Marcar</b> justo cuando empiece a sonar la línea resaltada." : "¡Listo! Revisa y guarda."}</p><div class="lyr-lines sync">` +
+      sung.map((l, i) => `<p class="${i < k ? "past" : i === k ? "on" : ""}">${esc(l.text)}</p>`).join("") + `</div>`;
+    const el = $("lyrBody").querySelector("p.on"); if (el) el.scrollIntoView({ block: "center" });
+    $("lyrFoot").innerHTML = k < sung.length
+      ? `<button class="pill" id="sBack">↶ Atrás</button><button class="pill" id="sRestart">⟲ Reiniciar</button><button class="bigplay big" id="sMark">Marcar</button>`
+      : `<button class="pill" id="sBack">↶ Atrás</button><button class="pill" id="sRestart">⟲ Reiniciar</button><button class="bigplay" id="sSave">Guardar letra</button>`;
+    $("sBack").onclick = () => { if (!times.length) return; times.pop(); audio.currentTime = Math.max(0, (times[times.length - 1] ?? 0)); render(); };
+    $("sRestart").onclick = () => { times.length = 0; audio.currentTime = 0; if (audio.paused) togglePlay(); render(); };
+    if ($("sMark")) $("sMark").onclick = () => { times.push(audio.currentTime); render(); };
+    if ($("sSave")) $("sSave").onclick = () => {
+      // conserva las estrofas: una línea vacía con el tiempo de la siguiente
+      const out = []; let j = 0;
+      for (const text of lines) { if (text) out.push(lrcTime(times[j++]) + text); else if (out.length) out.push(""); }
+      saveLyrics(out.join("\n").replace(/\n{2,}/g, "\n\n"));
+    };
+  };
+  audio.currentTime = 0; if (audio.paused) togglePlay();
+  render();
+}
+async function saveLyrics(text) {
+  const t = lyr.track, b = lyrBase(t);
+  save("lyr:" + b, { text, at: Date.now() }); lyrMem[b] = text;
+  const tok = load("ghToken", "");
+  if (!tok) { showLyrics(text); askToken(() => saveLyrics(text)); return; }
+  $("lyrFoot").innerHTML = `<span class="lyr-saving">Guardando en GitHub…</span>`;
+  try {
+    await ghPut(`letras/${b}.lrc`, text, `Letra: ${t.name}`);
+    toast("Letra guardada ✓ En un minuto la verá tu familia", 4000);
+    showLyrics(text);
+  } catch (e) {
+    if (e.status === 401 || e.status === 403 || e.status === 404) { save("ghToken", ""); toast("La llave de GitHub no funcionó. Vuelve a ponerla.", 5000); showLyrics(text); askToken(() => saveLyrics(text)); }
+    else { toast("No se pudo guardar en GitHub (" + e.message + "). La letra quedó guardada en este aparato.", 6000); showLyrics(text); }
+  }
+}
+async function ghPut(path, text, message) {
+  const tok = load("ghToken", "");
+  const url = `https://api.github.com/repos/${cfg.repo}/contents/${path.split("/").map(encodeURIComponent).join("/")}`;
+  const H = { Authorization: `Bearer ${tok}`, Accept: "application/vnd.github+json" };
+  let sha;
+  const g = await fetch(url, { headers: H, cache: "no-store" });
+  if (g.ok) sha = (await g.json()).sha;
+  else if (g.status !== 404) { const e = new Error("HTTP " + g.status); e.status = g.status; throw e; }
+  const bytes = new TextEncoder().encode(text); let bin = ""; bytes.forEach(x => bin += String.fromCharCode(x));
+  const r = await fetch(url, { method: "PUT", headers: { ...H, "Content-Type": "application/json" }, body: JSON.stringify(Object.assign({ message, content: btoa(bin) }, sha ? { sha } : {})) });
+  if (!r.ok) { const e = new Error("HTTP " + r.status); e.status = r.status; throw e; }
+}
+function askToken(then) {
+  const bg = document.createElement("div"); bg.className = "sheet-bg";
+  bg.innerHTML = `<form class="sheet"><h4>Conectar con GitHub (una sola vez)</h4>
+    <p class="sheet-p">Para que las letras se guarden solas, pega aquí tu llave de GitHub. Solo queda en este aparato.</p>
+    <p class="sheet-p"><a href="https://github.com/settings/tokens/new?scopes=public_repo&description=Letras%20Conferencias" target="_blank" rel="noopener">Crear la llave en GitHub ↗</a></p>
+    <input class="sinput" type="password" autocomplete="off" placeholder="ghp_…">
+    <div class="srow"><button type="button" class="pill" data-x>Ahora no</button><button class="bigplay" type="submit">Conectar</button></div></form>`;
+  const close = () => bg.remove();
+  bg.onclick = e => { if (e.target === bg || e.target.closest("[data-x]")) close(); };
+  bg.querySelector("form").onsubmit = async e => {
+    e.preventDefault();
+    const v = bg.querySelector("input").value.trim(); if (!v) return;
+    try {
+      const r = await fetch(`https://api.github.com/repos/${cfg.repo}`, { headers: { Authorization: `Bearer ${v}`, Accept: "application/vnd.github+json" } });
+      const j = await r.json();
+      if (!r.ok || !j.permissions || !j.permissions.push) throw new Error();
+      save("ghToken", v); close(); toast("Conectado con GitHub ✓"); then && then();
+    } catch { toast("Esa llave no sirve para este repositorio. Revisa que tenga el permiso public_repo.", 6000); }
+  };
+  document.body.appendChild(bg);
+}
+
 function sheet(title, opts) {
   const bg = document.createElement("div"); bg.className = "sheet-bg";
   bg.innerHTML = `<div class="sheet"><h4>${esc(title)}</h4>${opts.map((o, i) => `<button class="opt${o.sel ? " sel" : ""}" data-i="${i}">${esc(o.label)}</button>`).join("")}</div>`;
@@ -860,7 +1077,7 @@ function sheet(title, opts) {
 
 // teclado (computador)
 addEventListener("keydown", e => {
-  if ((e.target.tagName === "INPUT" && e.target.type !== "range") || e.target.tagName === "BUTTON") return;
+  if ((e.target.tagName === "INPUT" && e.target.type !== "range") || e.target.tagName === "BUTTON" || e.target.tagName === "TEXTAREA") return;
   if (e.code === "Space") { e.preventDefault(); togglePlay(); }
   else if (e.code === "ArrowLeft") skip(-15);
   else if (e.code === "ArrowRight") skip(30);
