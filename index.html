@@ -63,7 +63,8 @@ h2{font-size:22px;margin:30px 0 14px;color:var(--ink)}
 
 /* ---------- portadas ---------- */
 .cv{position:relative;display:grid;place-items:center;overflow:hidden;flex-shrink:0;font-family:var(--serif);color:rgba(44,47,91,.55)}
-.cv img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.cv img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .45s ease}
+.cv img.ok{opacity:1}
 
 /* ---------- colecciones ---------- */
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:30px 24px}
@@ -135,35 +136,41 @@ h3.sub{font-family:var(--sans);font-weight:500;font-size:13px;letter-spacing:.04
 .srow .bigplay{margin:0;padding:0 24px}
 .sheet-p{color:var(--ink2);font-size:14.5px;margin:0 0 10px}
 .sheet-p a{color:#6b56c4;font-weight:500}
-#lyr{position:fixed;inset:0;z-index:25;display:flex;flex-direction:column;
-  background:radial-gradient(700px 500px at 50% 0%, var(--tint,var(--lav)), transparent 70%), var(--bg);
+#lyr{position:fixed;inset:0;z-index:25;display:flex;flex-direction:column;overflow:hidden;isolation:isolate;
+  background:radial-gradient(800px 600px at 50% 0%, var(--tint,var(--lav)), transparent 70%), var(--bg);
   transform:translateY(100%);transition:transform .35s cubic-bezier(.2,.8,.2,1)}
+#lyr::before{content:"";position:absolute;inset:-15%;z-index:-1;background:var(--lyrbg) center/cover no-repeat;filter:blur(70px) saturate(1.15);opacity:.22}
+#lyr::after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(rgba(251,250,255,.55),rgba(251,250,255,.35) 40%,rgba(251,250,255,.7))}
 #lyr.open{transform:none}
-.lyr-top{display:flex;align-items:center;gap:10px;padding:calc(10px + env(safe-area-inset-top,0px)) 16px 8px;max-width:720px;width:100%;margin:0 auto}
+.lyr-top{display:flex;align-items:center;gap:10px;padding:calc(10px + env(safe-area-inset-top,0px)) 16px 8px;max-width:760px;width:100%;margin:0 auto}
 .lyr-h{flex:1;text-align:center}
 .lyr-h b{display:block;font-weight:500;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .lyr-h small{display:block;color:var(--ink2);font-size:12.5px}
-.lyr-body{flex:1;overflow-y:auto;padding:10px 26px 40px;max-width:720px;width:100%;margin:0 auto;-webkit-mask-image:linear-gradient(transparent,#000 6%,#000 88%,transparent);mask-image:linear-gradient(transparent,#000 6%,#000 88%,transparent)}
-.lyr-lines{padding:24vh 0 30vh}
-.lyr-lines p{font-family:var(--serif);font-size:24px;line-height:1.35;margin:0 0 14px;color:var(--ink)}
-.lyr-lines p.gap{height:10px;margin:0}
-.lyr-lines.synced p,.lyr-lines.sync p{color:#b9bbd9;transition:color .35s,transform .35s;transform-origin:left center;cursor:pointer}
-.lyr-lines.synced p.past,.lyr-lines.sync p.past{color:#8f93bd}
-.lyr-lines.synced p.on,.lyr-lines.sync p.on{color:var(--ink);transform:scale(1.03)}
-.lyr-lines:not(.synced):not(.sync){padding-top:4vh}
+.lyr-body{position:relative;flex:1;overflow-y:auto;padding:10px 24px 40px;max-width:760px;width:100%;margin:0 auto;scrollbar-width:none;
+  -webkit-mask-image:linear-gradient(transparent,#000 12%,#000 82%,transparent);mask-image:linear-gradient(transparent,#000 12%,#000 82%,transparent)}
+.lyr-body::-webkit-scrollbar{display:none}
+.lyr-lines{text-align:center;padding:6vh 0 20vh}
+.lyr-lines p{font-family:var(--serif);font-size:23px;line-height:1.38;margin:0 auto 18px;max-width:30ch;color:var(--ink);text-wrap:balance}
+.lyr-lines p.gap{height:16px;margin:0}
+.lyr-lines.synced,.lyr-lines.sync{padding:36vh 0 44vh}
+.lyr-lines.synced p,.lyr-lines.sync p{
+  --d:3;color:#8f93bd;opacity:calc(1 - var(--d) * .17);filter:blur(calc(var(--d) * .45px));
+  transform:scale(.94);transition:transform .5s cubic-bezier(.2,.8,.2,1),opacity .5s,filter .5s,color .5s,text-shadow .5s;cursor:pointer}
+.lyr-lines.synced p.past,.lyr-lines.sync p.past{color:#9a9cc4}
+.lyr-lines.synced p.on,.lyr-lines.sync p.on{
+  color:var(--ink);opacity:1;filter:none;transform:scale(1.12);
+  text-shadow:0 0 22px rgba(236,214,144,.85),0 0 2px rgba(255,255,255,.9)}
 .lyr-msg{text-align:center;color:var(--ink2);padding:22vh 0 0}
 .lyr-msg .bigplay{margin-top:18px}
 .lyr-note{text-align:center;color:var(--ink2);font-size:13px;margin-top:10px}
 .lyr-help{color:var(--ink2);font-size:14px;text-align:center;margin:8px 0}
 .lyr-ed textarea{width:100%;min-height:46vh;border:1px solid var(--line);border-radius:16px;padding:16px;font:16px/1.6 var(--sans);color:var(--ink);background:rgba(255,255,255,.85);outline:none;resize:vertical}
 .lyr-ed textarea:focus{border-color:#cfc6ef;box-shadow:0 0 0 4px rgba(157,139,224,.12)}
-.lyr-foot{display:flex;gap:10px;justify-content:center;align-items:center;flex-wrap:wrap;padding:12px 16px calc(16px + var(--safe-b));max-width:720px;width:100%;margin:0 auto}
+.lyr-foot{display:flex;gap:10px;justify-content:center;align-items:center;flex-wrap:wrap;padding:12px 16px calc(16px + var(--safe-b));max-width:760px;width:100%;margin:0 auto}
 .lyr-foot .bigplay{margin:0}
 .lyr-foot .bigplay.big{height:56px;padding:0 40px;font-size:17px}
 .lyr-saving{color:var(--ink2)}
-.lyr-for{text-align:center;margin:6px 0 2px;color:var(--ink);font-size:15px}
-.lyr-for b{font-weight:500;color:#6b56c4}
-.lyr-lines.sync{padding:12vh 0 30vh}
+@media (min-width:700px){.lyr-lines p{font-size:28px}}
 .msg.err{color:var(--ink);text-align:left;background:rgba(255,255,255,.8);border:1px solid #f1dbe6;border-radius:16px;padding:20px;line-height:1.6}
 .spinner{width:32px;height:32px;border:2px solid var(--line);border-top-color:var(--violet);border-radius:50%;animation:spin 1s linear infinite;margin:60px auto 12px}
 @keyframes spin{to{transform:rotate(360deg)}}
@@ -312,7 +319,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
 
 <div id="toast"></div>
 
-<script src="config.js?v=15"></script>
+<script src="config.js?v=16"></script>
 <script>
 (() => {
 "use strict";
@@ -522,8 +529,8 @@ function coverHTML(col, cls = "") {
   const P = ["#dcd2f7", "#d3e4f7", "#f6d9e6", "#f3e8c6", "#d5ede4", "#e4dbf8", "#d6eaf6"];
   const h = hash(label), c1 = P[h % P.length], c2 = P[(h >> 3) % P.length] === c1 ? P[(h + 1) % P.length] : P[(h >> 3) % P.length];
   const ini = (label.replace(/^conferencias\s+/i, "").trim()[0] || "").toUpperCase();
-  const img = col && col.cover ? `<img src="${esc(col.cover)}" alt="" loading="lazy" onerror="this.remove()">` : "";
-  return `<div class="cv ${cls}" style="background:radial-gradient(circle at 30% 25%,rgba(255,255,255,.9),transparent 60%),linear-gradient(150deg,${c1},${c2})">${esc(ini)}${img}</div>`;
+  const img = col && col.cover ? `<img src="${esc(col.cover)}" alt="" decoding="async" onload="this.classList.add('ok')" onerror="this.remove()">` : "";
+  return `<div class="cv ${cls}" style="background:radial-gradient(circle at 30% 25%,rgba(255,255,255,.9),transparent 60%),linear-gradient(150deg,${c1},${c2})">${img ? "" : esc(ini)}${img}</div>`;
 }
 function setCover(el, col) {
   const tmp = document.createElement("div"); tmp.innerHTML = coverHTML(col);
@@ -883,7 +890,7 @@ $("bFav").onclick = () => current && toggleFav(current);
 $("bLyr").onclick = openLyrics;
 $("lyrClose").onclick = () => closeLyrics(false);
 $("lyrEdit").onclick = async () => startEditor(await loadLyrics(lyr.track));
-$("lyrBody").addEventListener("scroll", () => { if (lyr.mode === "view") lyr.lastUser = Date.now(); }, { passive: true });
+$("lyrBody").addEventListener("wheel", () => { lyr.lastUser = Date.now(); }, { passive: true });
 $("lyrBody").addEventListener("touchmove", () => { lyr.lastUser = Date.now(); }, { passive: true });
 $("bAdd").onclick = () => {
   if (current) trackMenu(current, null);
@@ -945,6 +952,7 @@ async function openLyrics() {
   lyr = { open: true, track: current, data: null, idx: -1, mode: "view", lastUser: 0 };
   $("lyrT").textContent = current.name;
   const c = colById(current.col); $("lyrS").textContent = c ? colLabel(c) : "";
+  $("lyr").style.setProperty("--lyrbg", c && c.cover ? `url("${c.cover}")` : "none");
   $("lyr").classList.remove("hidden"); $("lyr").setAttribute("aria-hidden", "false");
   requestAnimationFrame(() => $("lyr").classList.add("open"));
   history.pushState({ lyr: 1 }, "");
@@ -971,15 +979,23 @@ function showLyrics(txt) {
     syncLyrics(true);
   }
 }
+function centerLine(el, smooth) {   // centra la línea sin mover el resto de la pantalla
+  const box = $("lyrBody");
+  box.scrollTo({ top: el.offsetTop - box.clientHeight / 2 + el.offsetHeight / 2, behavior: smooth ? "smooth" : "auto" });
+}
 function syncLyrics(force) {
   if (!lyr.open || lyr.mode !== "view" || !lyr.data || !lyr.data.synced || lyr.track !== current) return;
   const t = audio.currentTime + 0.15, L = lyr.data.lines;
   let i = -1; for (let k = 0; k < L.length && L[k].t <= t; k++) i = k;
   if (i === lyr.idx && !force) return;
   lyr.idx = i;
-  $("lyrBody").querySelectorAll("p[data-i]").forEach(p => { const k = +p.dataset.i; p.classList.toggle("on", k === i); p.classList.toggle("past", k < i); });
+  const ref = i < 0 ? 0 : i;
+  $("lyrBody").querySelectorAll("p[data-i]").forEach(p => {
+    const k = +p.dataset.i; p.classList.toggle("on", k === i); p.classList.toggle("past", k < i);
+    p.style.setProperty("--d", Math.min(4, Math.abs(k - ref)));
+  });
   const el = $("lyrBody").querySelector(`p[data-i="${i}"]`);
-  if (el && Date.now() - lyr.lastUser > 3500) el.scrollIntoView({ block: "center", behavior: force ? "auto" : "smooth" });
+  if (el && Date.now() - lyr.lastUser > 3500) centerLine(el, !force);
 }
 function closeLyrics(fromPop) {
   if (!lyr.open) return;
@@ -1006,6 +1022,7 @@ async function openLyricsSwap() {
   lyr.track = current; lyr.data = null; lyr.idx = -1;
   toast(`Ahora suena: ${current.name}`, 2500);
   $("lyrT").textContent = current.name; const c = colById(current.col); $("lyrS").textContent = c ? colLabel(c) : "";
+  $("lyr").style.setProperty("--lyrbg", c && c.cover ? `url("${c.cover}")` : "none");
   $("lyrBody").innerHTML = `<div class="lyr-msg">Cargando letra…</div>`;
   showLyrics(await loadLyrics(current));
 }
@@ -1018,8 +1035,8 @@ function startSync(lines) {
   const render = () => {
     const k = times.length;
     $("lyrBody").innerHTML = `<p class="lyr-help">${k < sung.length ? "Toca <b>Marcar</b> justo cuando empiece a sonar la línea resaltada." : "¡Listo! Revisa y guarda."}</p><div class="lyr-lines sync">` +
-      sung.map((l, i) => `<p class="${i < k ? "past" : i === k ? "on" : ""}">${esc(l.text)}</p>`).join("") + `</div>`;
-    const el = $("lyrBody").querySelector("p.on"); if (el) el.scrollIntoView({ block: "center" });
+      sung.map((l, i) => `<p class="${i < k ? "past" : i === k ? "on" : ""}" style="--d:${Math.min(4, Math.abs(i - k))}">${esc(l.text)}</p>`).join("") + `</div>`;
+    const el = $("lyrBody").querySelector("p.on"); if (el) centerLine(el, true);
     $("lyrFoot").innerHTML = k < sung.length
       ? `<button class="pill" id="sBack">↶ Atrás</button><button class="pill" id="sRestart">⟲ Reiniciar</button><button class="bigplay big" id="sMark">Marcar</button>`
       : `<button class="pill" id="sBack">↶ Atrás</button><button class="pill" id="sRestart">⟲ Reiniciar</button><button class="bigplay" id="sSave">Guardar letra</button>`;
