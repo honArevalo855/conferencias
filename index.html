@@ -200,7 +200,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
 </header>
 <div class="search" id="searchBox">
   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
-  <input id="q" type="search" placeholder="Buscar conferencias o música…" autocomplete="off">
+  <input id="q" type="search" placeholder="Buscar…" autocomplete="off">
 </div>
 
 <main id="view"></main>
@@ -248,7 +248,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
 
 <div id="toast"></div>
 
-<script src="config.js?v=8"></script>
+<script src="config.js?v=10"></script>
 <script>
 (() => {
 "use strict";
@@ -293,14 +293,16 @@ const ICON_PAUSE_BIG = '<svg width="30" height="30" viewBox="0 0 24 24" fill="cu
 
 // ================= configuración =================
 const C = window.APP_CONFIG || {};
+function cleanRepo(v) { return String(v || "").trim().replace(/^https?:\/\/github\.com\//i, "").replace(/\.git$/, "").replace(/\/+$/, ""); }
 const cfg = {
   title: C.TITLE || "Conferencias",
-  repo: String(C.GITHUB_REPO || "").trim().replace(/^https?:\/\/github\.com\//i, "").replace(/\/+$/, ""),
+  repo: cleanRepo(C.GITHUB_REPO),
+  musicRepos: [].concat(C.MUSICA_REPO || []).map(cleanRepo).filter(r => /^[\w.-]+\/[\w.-]+$/.test(r)),
 };
 // Si config.js no trae el repositorio, se deduce de la dirección: usuario.github.io/repositorio
 if (!cfg.repo && location.hostname.endsWith(".github.io")) {
-  const r = location.pathname.split("/")[1];
-  if (r) cfg.repo = `${location.hostname.split(".")[0]}/${r}`;
+  const owner = location.hostname.split(".")[0], r = location.pathname.split("/")[1];
+  cfg.repo = r && !/\.html?$/.test(r) ? `${owner}/${r}` : `${owner}/${owner}.github.io`;
 }
 document.title = cfg.title;
 $("appTitle").textContent = cfg.title;
@@ -308,7 +310,8 @@ const IS_IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform
 
 // ================= estado =================
 let library = load("library", null);           // {collections:[...], at, repo}
-if (library && library.repo !== cfg.repo) library = null;   // cambiaron el repositorio en config.js
+const libKey = () => [cfg.repo, ...cfg.musicRepos].join("|");
+if (library && library.repo !== libKey()) library = null;   // cambiaron los repositorios en config.js
 let progress = load("progress", {});            // id -> {t, d, done, at}
 let durs = load("durs", {});                    // id -> duración en segundos
 const durOf = id => (progress[id] && progress[id].d) || durs[id] || 0;
@@ -338,10 +341,16 @@ async function ghFetch(url) {
 async function refreshLibrary(silent) {
   if (!silent) renderLoading();
   const releases = [];
-  for (let page = 1; page <= 10; page++) {
-    const batch = await ghFetch(`https://api.github.com/repos/${cfg.repo}/releases?per_page=100&page=${page}`);
-    releases.push(...batch);
-    if (batch.length < 100) break;
+  const sources = [{ repo: cfg.repo, music: false }, ...cfg.musicRepos.filter(r => r !== cfg.repo).map(repo => ({ repo, music: true }))];
+  for (const src of sources) {
+    for (let page = 1; page <= 10; page++) {
+      let batch;
+      try { batch = await ghFetch(`https://api.github.com/repos/${src.repo}/releases?per_page=100&page=${page}`); }
+      catch (e) { if (src.music && e.status === 404) { console.warn("No encontré", src.repo); break; } throw e; }
+      batch.forEach(r => { r._musicRepo = src.music; });
+      releases.push(...batch);
+      if (batch.length < 100) break;
+    }
   }
   const cols = releases.filter(r => !r.draft).map(r => {
     const assets = r.assets || [];
@@ -349,9 +358,11 @@ async function refreshLibrary(silent) {
     const imgs = assets.filter(a => IMG_RE.test(a.name) || /^image\//.test(a.content_type || ""));
     const cover = imgs.find(i => /^(cover|portada|caratula|carátula|folder)\./i.test(i.name)) || imgs[0];
     const id = "r" + r.id;
-    const music = /^(musica|música|music)([-_.]|$)/i.test(r.tag_name || "");
+    const tag = r.tag_name || "";
+    const music = r._musicRepo || /^(musica|música|music)([-_.]|$)/i.test(tag);
+    const kind = music ? "music" : /^dictados?([-_.]|$)/i.test(tag) ? "dict" : "talk";
     return {
-      id, name: (r.name || r.tag_name || "").trim(), path: "", music,
+      id, name: (r.name || r.tag_name || "").trim(), path: "", music, kind,
       cover: cover ? cover.browser_download_url : null,
       tracks: audio
         .sort((a, b) => a.name.localeCompare(b.name, "es", { numeric: true }))
@@ -362,7 +373,7 @@ async function refreshLibrary(silent) {
     };
   }).filter(c => c.tracks.length);
   cols.sort((a, b) => a.name.localeCompare(b.name, "es", { numeric: true }));
-  library = { collections: cols, at: Date.now(), repo: cfg.repo };
+  library = { collections: cols, at: Date.now(), repo: libKey() };
   save("library", library);
 }
 
@@ -400,6 +411,11 @@ function trackById(id) {
   return null;
 }
 const colLabel = c => c.name;
+function unitOf(c) {
+  const n = c.tracks.length, k = c.kind || (c.music ? "music" : "talk");
+  const w = k === "music" ? ["canción", "canciones"] : k === "dict" ? ["dictado", "dictados"] : ["conferencia", "conferencias"];
+  return `${n} ${w[n > 1 ? 1 : 0]}`;
+}
 
 // ================= portadas =================
 function coverHTML(col, cls = "") {
@@ -477,12 +493,14 @@ function renderHome() {
   }
   const grid = list => `<div class="grid">` + list.map(c => {
     const done = c.music ? 0 : c.tracks.filter(t => progress[t.id] && progress[t.id].done).length;
-    const unit = c.music ? (c.tracks.length > 1 ? "canciones" : "canción") : (c.tracks.length > 1 ? "conferencias" : "conferencia");
+    const unit = unitOf(c);
     return `<button class="card" data-col="${c.id}">${coverHTML(c)}<b>${esc(colLabel(c))}</b>
-      <small>${c.tracks.length} ${unit}${done ? ` · ${done} escuchada${done > 1 ? "s" : ""}` : ""}</small></button>`;
+      <small>${unit}${done ? ` · ${done} escuchada${done > 1 ? "s" : ""}` : ""}</small></button>`;
   }).join("") + `</div>`;
-  const talks = cols.filter(c => !c.music), music = cols.filter(c => c.music);
-  if (talks.length) html += `<h2>${music.length ? "Conferencias" : "Colecciones"}</h2>` + grid(talks);
+  const talks = cols.filter(c => c.kind === "talk"), dicts = cols.filter(c => c.kind === "dict"), music = cols.filter(c => c.kind === "music");
+  const onlyTalks = !dicts.length && !music.length;
+  if (talks.length) html += `<h2>${onlyTalks ? "Colecciones" : "Conferencias"}</h2>` + grid(talks);
+  if (dicts.length) html += `<h2>Dictados</h2>` + grid(dicts);
   if (music.length) html += `<h2>Música</h2>` + grid(music);
   view.innerHTML = html;
   view.querySelectorAll(".ccard").forEach(b => b.onclick = () => {
@@ -501,7 +519,7 @@ function renderCollection(id) {
     <button class="back" id="goBack"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="m15 18-6-6 6-6"/></svg>Inicio</button>
     <div class="hero">${coverHTML(c)}<div class="info">
       <h2>${esc(colLabel(c))}</h2>
-      <p>${c.path && c.path !== c.name ? esc(c.path) + " · " : ""}${c.tracks.length} ${c.music ? (c.tracks.length > 1 ? "canciones" : "canción") : (c.tracks.length > 1 ? "conferencias" : "conferencia")}${c.tracks.every(t => durOf(t.id)) ? " · " + fmtLong(total) : ""}</p>
+      <p>${c.path && c.path !== c.name ? esc(c.path) + " · " : ""}${unitOf(c)}${c.tracks.every(t => durOf(t.id)) ? " · " + fmtLong(total) : ""}</p>
       <div class="btns"><button class="bigplay" id="playAll">${ICON_PLAY}${progress[next.id] && progress[next.id].t > 5 && !progress[next.id].done ? "Continuar" : "Reproducir"}</button>${c.music && c.tracks.length > 1 ? `<button class="pill shuf" id="shuffle"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg>Aleatorio</button>` : ""}</div>
     </div></div>
     <ul class="tracks">${c.tracks.map((t, i) => trackRow(t, i)).join("")}</ul>`;

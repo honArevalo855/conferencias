@@ -1,13 +1,13 @@
 # Conferencias
 
-Una app web para escuchar conferencias, que se instala en el celular como cualquier app. Los MP3 se guardan en **GitHub Releases**, que es gratis, aguanta archivos de hasta 2 GB y está hecho para descargas. La app vive en **GitHub Pages**: https://honarevalo855.github.io/conferencias/
+Una app web para escuchar conferencias, que se instala en el celular como cualquier app. Los MP3 se guardan en **GitHub Releases**, que es gratis, aguanta archivos de hasta 2 GB y está hecho para descargas. La app vive en **GitHub Pages**: https://tslconferencia.github.io
 
 ## Cómo agregar conferencias
 
 Cada **Release** del repositorio es una **colección**.
 
 **Para una colección nueva:**
-1. Entra a `github.com/honArevalo855/conferencias/releases/new`.
+1. Entra a `github.com/tslconferencia/tslconferencia.github.io/releases/new`.
 2. **Choose a tag:** escribe un nombre corto sin espacios (por ejemplo `lanello`) y haz clic en **Create new tag**.
 3. **Release title:** el nombre que verás en la app (por ejemplo `Conferencias Lanello`).
 4. Arrastra los MP3 y la portada `cover.jpg` al recuadro *Attach binaries*.
@@ -16,8 +16,13 @@ Cada **Release** del repositorio es una **colección**.
 **Para agregar audios a una colección que ya existe:**
 Releases → abre la colección → ícono del lápiz (**Edit**) → arrastra los MP3 nuevos → **Update release**.
 
+**Dictados:** igual que las conferencias, pero con una etiqueta (*tag*) que empiece por `dictados-`, por ejemplo `dictados-saint-germain`. Salen en la sección **Dictados**.
+
 **Música por temáticas:**
 Funciona igual, pero la etiqueta (*tag*) debe empezar por `musica-`, por ejemplo `musica-relajacion` o `musica-mantras`. Esas colecciones salen en la sección **Música**. Ahí la app no guarda el minuto donde ibas, reproduce siempre a velocidad normal y tiene botón **Aleatorio**.
+
+**Otro repositorio solo de música (opcional):**
+Si tus álbumes están en otro repositorio, escribe su nombre en `config.js`, en `MUSICA_REPO` (por ejemplo `"honArevalo855/musica"`). Todos sus Releases salen como álbumes en **Música**, con cualquier tag.
 
 **Títulos con tildes (opcional):**
 GitHub cambia los espacios de los nombres de archivo por puntos y a veces quita las tildes. La app limpia los puntos sola. Si quieres que un título se vea exacto, escríbelo en la **descripción** del Release, una línea por audio, con el número del archivo:

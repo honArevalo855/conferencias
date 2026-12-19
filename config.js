@@ -5,6 +5,10 @@ window.APP_CONFIG = {
   // Nombre que se ve arriba en la app
   TITLE: "Conferencias",
 
-  // Tu usuario de GitHub / nombre del repositorio donde están los Releases con los MP3
+  // Repositorio principal con los Releases (conferencias, dictados y música)
   GITHUB_REPO: "tslconferencia/tslconferencia.github.io",
+
+  // OPCIONAL: otro repositorio donde TODOS los Releases son álbumes de música.
+  // Déjalo vacío si no lo usas. Ejemplo: MUSICA_REPO: "honArevalo855/musica",
+  MUSICA_REPO: "",
 };
