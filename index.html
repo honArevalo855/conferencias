@@ -114,6 +114,25 @@ h2{font-size:22px;margin:30px 0 14px;color:var(--ink)}
 .tr .bar{width:64px;margin:0}
 
 .empty,.msg{color:var(--ink2);padding:40px 0;text-align:center}
+h3.sub{font-family:var(--sans);font-weight:500;font-size:13px;letter-spacing:.04em;color:var(--ink2);margin:6px 0 12px}
+.grid + h3.sub{margin-top:28px}
+.vcov{flex-direction:column;gap:.12em;color:var(--ink)}
+.vcov i{display:block;width:.9em;height:.9em;color:#8a7bd0}
+.vcov i svg{width:100%;height:100%}
+.vcov span{font-family:var(--serif);font-size:.36em;line-height:1.1;padding:0 .4em;text-align:center;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#mini .vcov span,.ccard .vcov span{display:none}
+.newpl .cv{border:1.5px dashed #cfc6ef;background:rgba(255,255,255,.55);box-shadow:none;color:#8a7bd0;font-family:var(--sans);font-size:40px}
+.rbtn{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;color:var(--ink3);flex-shrink:0;transition:color .2s,background .2s}
+.rbtn svg{width:20px;height:20px}
+.rbtn:hover{background:rgba(157,139,224,.10);color:var(--ink2)}
+.rbtn.heart.on{color:#d77ea6}
+.tr .rbtn + .rbtn{margin-left:-6px}
+.heartp svg{width:16px;height:16px}
+.heartp.on{color:#c25f8c;background:#fbe8f0;border-color:#f3cfe0}
+.sinput{width:100%;height:48px;border:1px solid var(--line);border-radius:14px;padding:0 14px;font-size:16px;outline:none;margin:4px 0 16px;background:#fff}
+.sinput:focus{border-color:#cfc6ef;box-shadow:0 0 0 4px rgba(157,139,224,.12)}
+.srow{display:flex;justify-content:flex-end;gap:10px;align-items:center}
+.srow .bigplay{margin:0;padding:0 24px}
 .msg.err{color:var(--ink);text-align:left;background:rgba(255,255,255,.8);border:1px solid #f1dbe6;border-radius:16px;padding:20px;line-height:1.6}
 .spinner{width:32px;height:32px;border:2px solid var(--line);border-top-color:var(--violet);border-radius:50%;animation:spin 1s linear infinite;margin:60px auto 12px}
 @keyframes spin{to{transform:rotate(360deg)}}
@@ -242,13 +261,15 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
       <button class="pill" id="bSpeed">1x</button>
       <button class="pill" id="bSleep"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg><span id="sleepTxt">Temporizador</span></button>
       <button class="pill" id="bDone">✓ Escuchada</button>
+      <button class="pill heartp" id="bFav" aria-label="Favorito"></button>
+      <button class="pill" id="bAdd">＋ Playlist</button>
     </div>
   </div>
 </div>
 
 <div id="toast"></div>
 
-<script src="config.js?v=11"></script>
+<script src="config.js?v=12"></script>
 <script>
 (() => {
 "use strict";
@@ -317,6 +338,23 @@ let progress = load("progress", {});            // id -> {t, d, done, at}
 let durs = load("durs", {});                    // id -> duración en segundos
 const durOf = id => (progress[id] && progress[id].d) || durs[id] || 0;
 let prefs = load("prefs", { speed: 1, last: null });
+let favs = load("favs", []);                    // ids de canciones favoritas (la más reciente primero)
+let lists = load("lists", []);                  // [{id, name, tracks:[ids], at}]
+const isFav = id => favs.includes(id);
+function toggleFav(t) {
+  if (isFav(t.id)) { favs = favs.filter(x => x !== t.id); toast("Quitada de Favoritos"); }
+  else { favs.unshift(t.id); toast("Agregada a Favoritos ♥"); }
+  save("favs", favs); syncFav(); rerenderSoft();
+}
+const listById = id => lists.find(l => l.id === id);
+function newList(name, firstTrack) {
+  const l = { id: Date.now().toString(36), name: name.trim() || "Mi playlist", tracks: firstTrack ? [firstTrack.id] : [], at: Date.now() };
+  lists.unshift(l); save("lists", lists); return l;
+}
+function addToList(l, t) {
+  if (l.tracks.includes(t.id)) { toast(`Ya está en “${l.name}”`); return; }
+  l.tracks.push(t.id); save("lists", lists); toast(`Agregada a “${l.name}”`); rerenderSoft();
+}
 let current = null, queue = [], qi = -1;
 let sleep = { mode: null, until: 0 };
 
@@ -405,7 +443,15 @@ function pumpProbe() {
 }
 
 // ================= índices =================
-const colById = id => library && library.collections.find(c => c.id === id);
+function colById(id) {
+  if (!library) return null;
+  if (id === "fav") return { id, name: "Favoritos", music: true, kind: "music", virt: "fav", cover: null, tracks: favs.map(trackById).filter(Boolean) };
+  if (id.startsWith("pl-")) {
+    const l = listById(id.slice(3)); if (!l) return null;
+    return { id, name: l.name, music: true, kind: "music", virt: "pl", list: l, cover: null, tracks: l.tracks.map(trackById).filter(Boolean) };
+  }
+  return library.collections.find(c => c.id === id);
+}
 function trackById(id) {
   if (!library) return null;
   for (const c of library.collections) { const t = c.tracks.find(t => t.id === id); if (t) return t; }
@@ -419,7 +465,16 @@ function unitOf(c) {
 }
 
 // ================= portadas =================
+const HEART = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 3 4.5 6.8 4.5c2.1 0 3.6 1.1 5.2 3 1.6-1.9 3.1-3 5.2-3 3.8 0 5.9 3.9 4.4 7.3C19.5 16.4 12 21 12 21z"/></svg>';
+const HEART_O = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M12 20.5s-7.2-4.4-9.2-8.8C1.4 8.5 3.4 5 6.9 5c2 0 3.5 1.1 5.1 3 1.6-1.9 3.1-3 5.1-3 3.5 0 5.5 3.5 4.1 6.7-2 4.4-9.2 8.8-9.2 8.8z"/></svg>';
+const LIST_I = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 6h12M4 11h12M4 16h7"/><circle cx="17.5" cy="16.5" r="2.5"/><path d="M20 16.5V7l2-1"/></svg>';
 function coverHTML(col, cls = "") {
+  if (col && col.virt === "fav")
+    return `<div class="cv vcov ${cls}" style="background:radial-gradient(circle at 30% 25%,#fff,transparent 60%),linear-gradient(150deg,#f6d9e6,#dcd2f7)"><i style="color:#d77ea6">${HEART}</i><span>Favoritos</span></div>`;
+  if (col && col.virt === "pl") {
+    const P = [["#d3e4f7","#e4dbf8"],["#d5ede4","#d3e4f7"],["#f3e8c6","#f6d9e6"],["#e4dbf8","#d5ede4"]][hash(col.list.id) % 4];
+    return `<div class="cv vcov ${cls}" style="background:radial-gradient(circle at 30% 25%,#fff,transparent 60%),linear-gradient(150deg,${P[0]},${P[1]})"><i>${LIST_I}</i><span>${esc(col.name)}</span></div>`;
+  }
   const label = col ? colLabel(col) : "?";
   const P = ["#dcd2f7", "#d3e4f7", "#f6d9e6", "#f3e8c6", "#d5ede4", "#e4dbf8", "#d6eaf6"];
   const h = hash(label), c1 = P[h % P.length], c2 = P[(h >> 3) % P.length] === c1 ? P[(h + 1) % P.length] : P[(h >> 3) % P.length];
@@ -462,15 +517,26 @@ function trackMeta(t) {
 function trackRow(t, i, showCol) {
   const c = colById(t.col);
   const playing = current && current.id === t.id;
+  const acts = t.music ? `<button class="rbtn heart${isFav(t.id) ? " on" : ""}" data-act="fav" aria-label="Favorito">${isFav(t.id) ? HEART : HEART_O}</button>
+    <button class="rbtn" data-act="more" aria-label="Agregar a playlist"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>` : "";
   return `<li class="tr${playing ? " playing" : ""}" data-id="${t.id}">
     <span class="n">${playing ? "♪" : i + 1}</span>
     <div class="m"><div class="t">${esc(t.name)}</div>
-      <div class="s">${showCol && c ? `<span>${esc(colLabel(c))}</span>` : ""}${trackMeta(t)}</div></div>
+      <div class="s">${showCol && c ? `<span>${esc(colLabel(c))}</span>` : ""}${trackMeta(t)}</div></div>${acts}
   </li>`;
 }
-function bindRows(list) {
-  view.querySelectorAll(".tr").forEach(li => li.onclick = () => {
+function trackMenu(t, inList) {
+  const opts = [];
+  if (inList) opts.push({ label: `Quitar de “${inList.name}”`, fn: () => { inList.tracks = inList.tracks.filter(x => x !== t.id); save("lists", lists); rerenderSoft(); toast("Quitada de la playlist"); } });
+  lists.filter(l => l !== inList).forEach(l => opts.push({ label: `Agregar a “${l.name}”`, fn: () => addToList(l, t) }));
+  opts.push({ label: "＋ Nueva playlist…", fn: () => askText("Nueva playlist", "Nombre de la playlist", "", name => { const l = newList(name, t); toast(`Playlist “${l.name}” creada`); rerenderSoft(); }) });
+  sheet(t.name, opts);
+}
+function bindRows(list, inList) {
+  view.querySelectorAll(".tr").forEach(li => li.onclick = e => {
     const t = list.find(x => x.id === li.dataset.id);
+    const act = e.target.closest("[data-act]");
+    if (act) { e.stopPropagation(); act.dataset.act === "fav" ? toggleFav(t) : trackMenu(t, inList); return; }
     if (current && current.id === t.id) { togglePlay(); return; }
     playTrack(t, list);
   });
@@ -502,18 +568,34 @@ function renderHome() {
   const onlyTalks = !dicts.length && !music.length;
   if (talks.length) html += `<h2>${onlyTalks ? "Colecciones" : "Conferencias"}</h2>` + grid(talks);
   if (dicts.length) html += `<h2>Dictados</h2>` + grid(dicts);
-  if (music.length) html += `<h2>Música</h2>` + grid(music);
+  if (music.length) {
+    const mine = [colById("fav"), ...lists.map(l => colById("pl-" + l.id))];
+    html += `<h2>Música</h2><h3 class="sub">Mis listas</h3><div class="grid">` + mine.map(c =>
+      `<button class="card" data-col="${c.id}">${coverHTML(c)}<b>${esc(c.name)}</b><small>${c.tracks.length} ${c.tracks.length === 1 ? "canción" : "canciones"}</small></button>`).join("")
+      + `<button class="card newpl" id="newPl"><div class="cv"><span>＋</span></div><b>Nueva playlist</b><small>Créala y agrega canciones</small></button></div>`
+      + `<h3 class="sub">Álbumes</h3>` + grid(music);
+  }
   view.innerHTML = html;
   view.querySelectorAll(".ccard").forEach(b => b.onclick = () => {
     const t = trackById(b.dataset.id); playTrack(t, colById(t.col).tracks);
   });
-  view.querySelectorAll(".card").forEach(b => b.onclick = () => location.hash = "#/c/" + b.dataset.col);
+  view.querySelectorAll(".card[data-col]").forEach(b => b.onclick = () => location.hash = "#/c/" + b.dataset.col);
+  if ($("newPl")) $("newPl").onclick = () => askText("Nueva playlist", "Nombre de la playlist", "", name => { const l = newList(name); location.hash = "#/c/pl-" + l.id; });
 }
 
 function renderCollection(id) {
   const c = colById(id);
   if (!c) { location.hash = "#/"; return; }
   $("searchBox").classList.add("hidden");
+  if (c.virt && !c.tracks.length) {
+    view.innerHTML = `<button class="back" id="goBack"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="m15 18-6-6 6-6"/></svg>Inicio</button>
+      <div class="hero">${coverHTML(c)}<div class="info"><h2>${esc(c.name)}</h2>
+      <p>${c.virt === "fav" ? "Toca el corazón ♡ en cualquier canción para guardarla aquí." : "Toca ＋ en cualquier canción para agregarla a esta playlist."}</p>
+      ${c.virt === "pl" ? `<div class="btns"><button class="pill shuf" id="plEdit">Renombrar</button><button class="pill shuf" id="plDel">Eliminar</button></div>` : ""}</div></div>`;
+    $("goBack").onclick = () => history.length > 1 ? history.back() : (location.hash = "#/");
+    bindListEdit(c);
+    return;
+  }
   const total = c.tracks.reduce((s, t) => s + durOf(t.id), 0);
   const next = (!c.music && c.tracks.find(t => !(progress[t.id] && progress[t.id].done))) || c.tracks[0];
   view.innerHTML = `
@@ -521,9 +603,9 @@ function renderCollection(id) {
     <div class="hero">${coverHTML(c)}<div class="info">
       <h2>${esc(colLabel(c))}</h2>
       <p>${c.path && c.path !== c.name ? esc(c.path) + " · " : ""}${unitOf(c)}${c.tracks.every(t => durOf(t.id)) ? " · " + fmtLong(total) : ""}</p>
-      <div class="btns"><button class="bigplay" id="playAll">${ICON_PLAY}${progress[next.id] && progress[next.id].t > 5 && !progress[next.id].done ? "Continuar" : "Reproducir"}</button>${c.music && c.tracks.length > 1 ? `<button class="pill shuf" id="shuffle"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg>Aleatorio</button>` : ""}</div>
+      <div class="btns"><button class="bigplay" id="playAll">${ICON_PLAY}${progress[next.id] && progress[next.id].t > 5 && !progress[next.id].done ? "Continuar" : "Reproducir"}</button>${c.music && c.tracks.length > 1 ? `<button class="pill shuf" id="shuffle"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg>Aleatorio</button>` : ""}${c.virt === "pl" ? `<button class="pill shuf" id="plEdit">Renombrar</button><button class="pill shuf" id="plDel">Eliminar</button>` : ""}</div>
     </div></div>
-    <ul class="tracks">${c.tracks.map((t, i) => trackRow(t, i)).join("")}</ul>`;
+    <ul class="tracks">${c.tracks.map((t, i) => trackRow(t, i, !!c.virt)).join("")}</ul>`;
   $("goBack").onclick = () => history.length > 1 ? history.back() : (location.hash = "#/");
   $("playAll").onclick = () => playTrack(c.music ? c.tracks[0] : next, c.tracks);
   if ($("shuffle")) $("shuffle").onclick = () => {
@@ -531,7 +613,16 @@ function renderCollection(id) {
     for (let i = q.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [q[i], q[j]] = [q[j], q[i]]; }
     playTrack(q[0], q);
   };
-  bindRows(c.tracks);
+  bindRows(c.tracks, c.virt === "pl" ? c.list : null);
+  bindListEdit(c);
+}
+function bindListEdit(c) {
+  if (c.virt !== "pl") return;
+  $("plEdit").onclick = () => askText("Renombrar playlist", "Nombre de la playlist", c.list.name, name => { c.list.name = name.trim() || c.list.name; save("lists", lists); rerenderSoft(); });
+  $("plDel").onclick = () => sheet(`¿Eliminar “${c.list.name}”?`, [
+    { label: "Sí, eliminar la playlist (las canciones no se borran)", fn: () => { lists = lists.filter(l => l !== c.list); save("lists", lists); location.hash = "#/"; toast("Playlist eliminada"); } },
+    { label: "Cancelar", fn: () => {} },
+  ]);
 }
 
 function renderSearch(q) {
@@ -677,7 +768,16 @@ function syncTime() {
   $("tRem").textContent = isFinite(d) ? "-" + fmt((d - t) / rate()) : "--:--";
   if (sleep.mode === "time") $("sleepTxt").textContent = fmt((sleep.until - Date.now()) / 1000);
 }
+function syncFav() {
+  const m = !!(current && current.music);
+  $("bFav").classList.toggle("hidden", !m); $("bAdd").classList.toggle("hidden", !m);
+  if (!m) return;
+  const on = isFav(current.id);
+  $("bFav").classList.toggle("on", on);
+  $("bFav").innerHTML = (on ? HEART : HEART_O) + (on ? "Favorita" : "Favorito");
+}
 function syncDone() {
+  syncFav();
   $("bDone").classList.toggle("hidden", !!(current && current.music));
   $("bSpeed").classList.toggle("hidden", !!(current && current.music));
   const p = current && progress[current.id];
@@ -729,6 +829,10 @@ $("bSleep").onclick = () => sheet("Pausar automáticamente en…", [
   ...(sleep.mode ? [{ label: "Desactivar temporizador", fn: clearSleep }] : []),
 ]);
 
+$("bFav").onclick = () => current && toggleFav(current);
+$("bAdd").onclick = () => {
+  if (current) trackMenu(current, null);
+};
 $("bDone").onclick = () => {
   if (!current) return;
   const p = progress[current.id] || { t: 0, d: audio.duration || 0 };
@@ -737,6 +841,16 @@ $("bDone").onclick = () => {
   toast(p.done ? "Marcada como escuchada" : "Marcada como no escuchada");
 };
 
+function askText(title, placeholder, initial, cb) {
+  const bg = document.createElement("div"); bg.className = "sheet-bg";
+  bg.innerHTML = `<form class="sheet"><h4>${esc(title)}</h4><input class="sinput" maxlength="60" placeholder="${esc(placeholder)}" value="${esc(initial)}">
+    <div class="srow"><button type="button" class="pill" data-x>Cancelar</button><button class="bigplay" type="submit">Guardar</button></div></form>`;
+  const close = () => bg.remove();
+  bg.onclick = e => { if (e.target === bg || e.target.closest("[data-x]")) close(); };
+  bg.querySelector("form").onsubmit = e => { e.preventDefault(); const v = bg.querySelector("input").value.trim(); if (!v) return; close(); cb(v); };
+  document.body.appendChild(bg);
+  setTimeout(() => bg.querySelector("input").focus(), 50);
+}
 function sheet(title, opts) {
   const bg = document.createElement("div"); bg.className = "sheet-bg";
   bg.innerHTML = `<div class="sheet"><h4>${esc(title)}</h4>${opts.map((o, i) => `<button class="opt${o.sel ? " sel" : ""}" data-i="${i}">${esc(o.label)}</button>`).join("")}</div>`;

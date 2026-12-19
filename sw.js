@@ -1,6 +1,6 @@
 // Guarda la "cáscara" de la app para que abra rápido. Los audios NO se guardan aquí.
-const VERSION = "v11";
-const SHELL = ["./", "./index.html", "./config.js?v=11", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png"];
+const VERSION = "v12";
+const SHELL = ["./", "./index.html", "./config.js?v=12", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png"];
 
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
