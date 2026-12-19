@@ -16,10 +16,10 @@ Cada **Release** del repositorio es una **colección**.
 **Para agregar audios a una colección que ya existe:**
 Releases → abre la colección → ícono del lápiz (**Edit**) → arrastra los MP3 nuevos → **Update release**.
 
-**Dictados:** igual que las conferencias, pero con una etiqueta (*tag*) que empiece por `dictados-`, por ejemplo `dictados-saint-germain`. Salen en la sección **Dictados**.
+**Dictados:** igual que las conferencias, pero con una etiqueta (*tag*) que empiece por `dictados` (por ejemplo `dictados2` o `dictados-saint-germain`). Salen en la sección **Dictados**.
 
 **Música por temáticas:**
-Funciona igual, pero la etiqueta (*tag*) debe empezar por `musica-`, por ejemplo `musica-relajacion` o `musica-mantras`. Esas colecciones salen en la sección **Música**. Ahí la app no guarda el minuto donde ibas, reproduce siempre a velocidad normal y tiene botón **Aleatorio**.
+Funciona igual, pero la etiqueta (*tag*) debe empezar por `musica` (por ejemplo `musica2`, `musica-relajacion` o `musica-mantras`). Esas colecciones salen en la sección **Música**. Ahí la app no guarda el minuto donde ibas, reproduce siempre a velocidad normal y tiene botón **Aleatorio**.
 
 **Otro repositorio solo de música (opcional):**
 Si tus álbumes están en otro repositorio, escribe su nombre en `config.js`, en `MUSICA_REPO` (por ejemplo `"honArevalo855/musica"`). Todos sus Releases salen como álbumes en **Música**, con cualquier tag.

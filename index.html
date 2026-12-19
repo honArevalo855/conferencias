@@ -248,7 +248,7 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
 
 <div id="toast"></div>
 
-<script src="config.js?v=10"></script>
+<script src="config.js?v=11"></script>
 <script>
 (() => {
 "use strict";
@@ -311,7 +311,8 @@ const IS_IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform
 // ================= estado =================
 let library = load("library", null);           // {collections:[...], at, repo}
 const libKey = () => [cfg.repo, ...cfg.musicRepos].join("|");
-if (library && library.repo !== libKey()) library = null;   // cambiaron los repositorios en config.js
+const LIB_FMT = 3;
+if (library && (library.repo !== libKey() || library.fmt !== LIB_FMT)) library = null;   // cambiaron los repositorios en config.js
 let progress = load("progress", {});            // id -> {t, d, done, at}
 let durs = load("durs", {});                    // id -> duración en segundos
 const durOf = id => (progress[id] && progress[id].d) || durs[id] || 0;
@@ -359,8 +360,8 @@ async function refreshLibrary(silent) {
     const cover = imgs.find(i => /^(cover|portada|caratula|carátula|folder)\./i.test(i.name)) || imgs[0];
     const id = "r" + r.id;
     const tag = r.tag_name || "";
-    const music = r._musicRepo || /^(musica|música|music)([-_.]|$)/i.test(tag);
-    const kind = music ? "music" : /^dictados?([-_.]|$)/i.test(tag) ? "dict" : "talk";
+    const music = r._musicRepo || /^(musica|música|music)/i.test(tag);   // musica, musica2, musica-paz…
+    const kind = music ? "music" : /^dictado/i.test(tag) ? "dict" : "talk";  // dictados, dictados2…
     return {
       id, name: (r.name || r.tag_name || "").trim(), path: "", music, kind,
       cover: cover ? cover.browser_download_url : null,
@@ -373,7 +374,7 @@ async function refreshLibrary(silent) {
     };
   }).filter(c => c.tracks.length);
   cols.sort((a, b) => a.name.localeCompare(b.name, "es", { numeric: true }));
-  library = { collections: cols, at: Date.now(), repo: libKey() };
+  library = { collections: cols, at: Date.now(), repo: libKey(), fmt: LIB_FMT };
   save("library", library);
 }
 
